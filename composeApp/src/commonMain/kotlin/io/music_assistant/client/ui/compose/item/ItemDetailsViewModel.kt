@@ -7,6 +7,8 @@ import io.music_assistant.client.api.Request
 import io.music_assistant.client.auth.AuthCoordinator
 import io.music_assistant.client.auth.AuthState
 import io.music_assistant.client.data.ItemDetailsMainDataSource
+import io.music_assistant.client.data.model.client.AlbumSeriesType
+import io.music_assistant.client.data.model.client.AlbumVisibility
 import io.music_assistant.client.data.model.client.Lyrics
 import io.music_assistant.client.data.model.client.MediaType
 import io.music_assistant.client.data.model.client.QueueOption
@@ -34,11 +36,11 @@ import io.music_assistant.client.data.model.client.items.hasFiniteTracklist
 import io.music_assistant.client.data.model.client.items.ownerLine
 import io.music_assistant.client.data.model.client.items.refreshItemAction
 import io.music_assistant.client.data.model.server.ServerAlbumGroupInfo
+import io.music_assistant.client.data.model.server.ServerAlbumVersionEnrichment
 import io.music_assistant.client.data.model.server.ServerMediaItem
 import io.music_assistant.client.data.play.PlayDispatcher
 import io.music_assistant.client.data.play.PlayMode
 import io.music_assistant.client.data.play.PlayRequest
-import io.music_assistant.client.data.model.server.ServerAlbumVersionEnrichment
 import io.music_assistant.client.data.repository.ItemRefresher
 import io.music_assistant.client.data.repository.MediaItemChange
 import io.music_assistant.client.data.repository.MediaItemRepository
@@ -49,6 +51,7 @@ import io.music_assistant.client.settings.PlayedFilter
 import io.music_assistant.client.settings.SettingsRepository
 import io.music_assistant.client.ui.compose.common.DataState
 import io.music_assistant.client.ui.compose.common.map
+import io.music_assistant.client.ui.compose.library.series.AlbumSeriesActions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -106,6 +109,12 @@ class ItemDetailsViewModel(
         val refreshingItem: Boolean = false,
         /** Where the album stands within its release group; null until loaded or for other items. */
         val albumGroupInfo: ServerAlbumGroupInfo? = null,
+        /** Album series only: which of its albums the albums tab lists. */
+        val seriesVisibility: AlbumVisibility = AlbumVisibility.VISIBLE,
+        /** Album series only: the library ids of the listed albums that were removed from it. */
+        val seriesHiddenIds: List<String> = emptyList(),
+        /** True once the open album series was deleted, so the page closes. */
+        val seriesDeleted: Boolean = false,
         /** The library genres of a library artist or album; empty for every other item. */
         val genres: List<Genre> = emptyList(),
         /** The owner line of a playlist; null for every other item and for a playlist without one. */
@@ -397,8 +406,13 @@ class ItemDetailsViewModel(
             // get_collection already carries the books, or the albums of an album series, in the
             // series order, so there is nothing more to load.
             is MediaCollection -> if (item.isAlbumSeries) {
+                if (_state.value.seriesVisibility != AlbumVisibility.VISIBLE) {
+                    loadSeriesAlbums()
+                    return
+                }
                 val sortOption = settingsRepository.getSortOption(SubItemContext.SERIES_ALBUMS)
                 rawAlbums = item.items.filterIsInstance<Album>()
+                _state.update { it.copy(seriesHiddenIds = item.hiddenItemIds) }
                 _state.update {
                     it.copy(
                         playableItemsState = DataState.NoData(),
@@ -901,6 +915,126 @@ class ItemDetailsViewModel(
     fun refreshItem() {
         _state.value.itemOrNull()?.uri?.let(itemRefresher::refresh)
     }
+
+    /** Lists the albums of the open series that are in it, removed from it, or both. */
+    fun onSeriesVisibilityChanged(visibility: AlbumVisibility) {
+        _state.update { it.copy(seriesVisibility = visibility) }
+        loadSeriesAlbums()
+    }
+
+    private fun loadSeriesAlbums() {
+        viewModelScope.launch {
+            val visibility = _state.value.seriesVisibility
+            _state.update { it.copy(albumsState = DataState.Loading()) }
+            val series = mediaItemRepository.fetchMediaItem(Request.Album.getCollection(itemId, visibility))
+                .getOrNull() as? MediaCollection
+            if (visibility != _state.value.seriesVisibility) return@launch
+            val sortOption = settingsRepository.getSortOption(SubItemContext.SERIES_ALBUMS)
+            rawAlbums = series?.items?.filterIsInstance<Album>().orEmpty()
+            _state.update {
+                it.copy(
+                    albumsSortOption = sortOption,
+                    seriesHiddenIds = series?.hiddenItemIds.orEmpty(),
+                    albumsState = series
+                        ?.let { DataState.Data(rawAlbums.clientSorted(sortOption, SubItemContext.SERIES_ALBUMS)) }
+                        ?: DataState.Error(),
+                )
+            }
+        }
+    }
+
+    /** The series an album can be added to: every series it is not in yet, its own first. */
+    suspend fun albumSeriesOptions(album: Album): List<MediaCollection> {
+        val current = album.series.map { it.title }.toSet()
+        return listOf(false, true)
+            .flatMap { hidden ->
+                mediaItemRepository.fetchMediaItems(Request.Album.seriesList(hidden)).getOrNull().orEmpty()
+            }
+            .filterIsInstance<MediaCollection>()
+            .filterNot { it.name in current }
+            .sortedWith(compareBy({ !it.isCustomSeries }, { it.name.lowercase() }))
+    }
+
+    /** Adds [album] to [series], or to a new series of the user's own named [newName]. */
+    fun addAlbumToSeries(
+        album: Album,
+        series: MediaCollection?,
+        newName: String,
+        newType: AlbumSeriesType,
+        sequence: String,
+    ) {
+        viewModelScope.launch {
+            val seriesId = series?.itemId ?: run {
+                mediaItemRepository.editAlbumSeries(Request.Album.createSeries(newName, newType))
+                    .onFailure { Logger.e("Could not create series $newName", it) }
+                    .getOrNull() ?: return@launch
+                MediaCollection.albumSeriesId(newName)
+            }
+            editSeries(Request.Album.addSeriesAlbum(seriesId, album.itemId, sequence))
+        }
+    }
+
+    fun setSeriesType(series: MediaCollection, type: AlbumSeriesType) {
+        viewModelScope.launch { editSeries(Request.Album.setSeriesType(series.itemId, type)) }
+    }
+
+    fun setSeriesSequence(series: MediaCollection, album: Album, sequence: String) {
+        viewModelScope.launch { editSeries(Request.Album.addSeriesAlbum(series.itemId, album.itemId, sequence)) }
+    }
+
+    /** Takes [album] out of [series]: it leaves one's own series, and is hidden in a MusicBrainz one. */
+    fun removeAlbumFromSeries(series: MediaCollection, album: Album) {
+        viewModelScope.launch { editSeries(Request.Album.removeSeriesAlbum(series.itemId, album.itemId)) }
+    }
+
+    fun restoreAlbumInSeries(series: MediaCollection, album: Album) {
+        viewModelScope.launch { editSeries(Request.Album.restoreSeriesAlbum(series.itemId, album.itemId)) }
+    }
+
+    fun deleteSeries(series: MediaCollection) {
+        viewModelScope.launch {
+            mediaItemRepository.editAlbumSeries(Request.Album.deleteSeries(series.itemId))
+                .onSuccess { _state.update { it.copy(seriesDeleted = true) } }
+                .onFailure { Logger.e("Could not delete series ${series.itemId}", it) }
+        }
+    }
+
+    /** Sends a series edit, then loads the page again; a refused edit shows the server error. */
+    private suspend fun editSeries(request: Request) {
+        mediaItemRepository.editAlbumSeries(request)
+            .onSuccess { reloadItem() }
+            .onFailure { Logger.e("Album series edit failed: ${request.command}", it) }
+    }
+
+    /** Loads the item again without the loading state, so the page keeps its place. */
+    private suspend fun reloadItem() {
+        getItemById(itemId, mediaType, providerId)?.let { item ->
+            _state.update { it.copy(itemState = DataState.Data(item)) }
+            loadSubItems(item)
+        }
+    }
+
+    /** The series edits of this page, for the header menu and the album rows. */
+    fun albumSeriesActions(visibility: AlbumVisibility, hiddenIds: List<String>): AlbumSeriesActions =
+        object : AlbumSeriesActions {
+            override val visibility = visibility
+            override val hiddenIds = hiddenIds
+            override fun onVisibilityChanged(visibility: AlbumVisibility) = onSeriesVisibilityChanged(visibility)
+            override suspend fun seriesOptions(album: Album) = albumSeriesOptions(album)
+            override fun onAddToSeries(
+                album: Album,
+                series: MediaCollection?,
+                newName: String,
+                newType: AlbumSeriesType,
+                sequence: String,
+            ) = addAlbumToSeries(album, series, newName, newType, sequence)
+            override fun onSetType(series: MediaCollection, type: AlbumSeriesType) = setSeriesType(series, type)
+            override fun onDelete(series: MediaCollection) = deleteSeries(series)
+            override fun onSetSequence(series: MediaCollection, album: Album, sequence: String) =
+                setSeriesSequence(series, album, sequence)
+            override fun onRemoveAlbum(series: MediaCollection, album: Album) = removeAlbumFromSeries(series, album)
+            override fun onRestoreAlbum(series: MediaCollection, album: Album) = restoreAlbumInSeries(series, album)
+        }
 
     /** Makes the open album the version the lists show for its release group. */
     fun setAlbumGroupDefault() {

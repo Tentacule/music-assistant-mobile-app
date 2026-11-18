@@ -1,6 +1,8 @@
 package io.music_assistant.client.data.factory
 
 import io.music_assistant.client.api.ServiceClient
+import io.music_assistant.client.data.model.client.AlbumSeriesSource
+import io.music_assistant.client.data.model.client.AlbumSeriesType
 import io.music_assistant.client.data.model.client.AlbumType
 import io.music_assistant.client.data.model.client.ArtistType
 import io.music_assistant.client.data.model.client.Chapter
@@ -138,6 +140,9 @@ class MediaItemFactory(
                     images = resolveImageInfo(image, metadata)
                         .ifEmpty { children.firstOrNull { it.images.isNotEmpty() }?.images.orEmpty() },
                     items = children,
+                    seriesType = AlbumSeriesType.fromServer(metadata?.seriesType),
+                    seriesSource = AlbumSeriesSource.fromServer(metadata?.seriesSource),
+                    hiddenItemIds = metadata?.hiddenItemIds.orEmpty(),
                 )
             }
 

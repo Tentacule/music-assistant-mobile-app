@@ -4,6 +4,7 @@ import io.music_assistant.client.api.APICommands
 import io.music_assistant.client.api.Request
 import io.music_assistant.client.data.FakeItemDetailsMainDataSource
 import io.music_assistant.client.data.FakeItemDetailsServiceClient
+import io.music_assistant.client.data.model.client.AlbumSeriesType
 import io.music_assistant.client.data.model.client.Lyrics
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.MediaCollection
@@ -39,15 +40,32 @@ class SeriesListViewModelTest {
     private class SeriesRepository(shown: List<String>, hidden: List<String>) : MediaItemRepository {
         val hiddenTitles = hidden.toMutableSet()
         val titles = (shown + hidden).toMutableList()
+        val types = mutableMapOf<String, AlbumSeriesType>()
         val requests = mutableListOf<Request>()
 
         override suspend fun fetchMediaItems(request: Request): Result<List<AppMediaItem>> {
             requests += request
             check(request.command == APICommands.MUSIC_ALBUM_GROUPS_SERIES) { "Unexpected $request" }
             val hidden = request.args?.get("hidden")?.jsonPrimitive?.content == "true"
+            val type = AlbumSeriesType.fromServer(request.args?.get("series_type")?.jsonPrimitive?.content)
             return Result.success(
-                titles.filter { (it in hiddenTitles) == hidden }.map { MediaCollection.albumSeries(it) },
+                titles.filter { (it in hiddenTitles) == hidden }
+                    .map { title ->
+                        MediaCollection.albumSeries(title).copy(
+                            seriesType = types[title] ?: AlbumSeriesType.ALBUM_SERIES,
+                        )
+                    }
+                    .filter { type == null || it.seriesType == type },
             )
+        }
+
+        override suspend fun editAlbumSeries(request: Request): Result<Unit> {
+            check(request.command == APICommands.MUSIC_ALBUM_GROUPS_CREATE_SERIES) { "Unexpected $request" }
+            val name = request.args?.get("name")?.jsonPrimitive?.content ?: error("no name")
+            titles += name
+            AlbumSeriesType.fromServer(request.args?.get("series_type")?.jsonPrimitive?.content)
+                ?.let { types[name] = it }
+            return Result.success(Unit)
         }
 
         override suspend fun setAlbumSeriesHidden(itemId: String, hidden: Boolean): Result<Unit> {
@@ -109,5 +127,28 @@ class SeriesListViewModelTest {
         runCurrent()
         assertEquals(emptyList(), viewModel.shownNames())
         assertEquals(emptySet(), repository.hiddenTitles)
+    }
+
+    @Test
+    fun createsASeriesAndFiltersTheListByType() = runTest {
+        val repository = SeriesRepository(shown = listOf("Saga"), hidden = emptyList())
+        val viewModel = createViewModel(repository)
+        runCurrent()
+
+        viewModel.onCreateSeries("Best of", AlbumSeriesType.RANKED_LIST)
+        runCurrent()
+        assertEquals(listOf("Saga", "Best of"), viewModel.shownNames())
+
+        viewModel.onSeriesTypeChanged(AlbumSeriesType.RANKED_LIST)
+        runCurrent()
+        assertEquals(listOf("Best of"), viewModel.shownNames())
+        assertEquals(
+            "ranked_list",
+            repository.requests.last().args?.get("series_type")?.jsonPrimitive?.content,
+        )
+
+        viewModel.onSeriesTypeChanged(null)
+        runCurrent()
+        assertEquals(listOf("Saga", "Best of"), viewModel.shownNames())
     }
 }

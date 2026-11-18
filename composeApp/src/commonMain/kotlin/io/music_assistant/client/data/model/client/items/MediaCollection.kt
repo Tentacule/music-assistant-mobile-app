@@ -1,5 +1,7 @@
 package io.music_assistant.client.data.model.client.items
 
+import io.music_assistant.client.data.model.client.AlbumSeriesSource
+import io.music_assistant.client.data.model.client.AlbumSeriesType
 import io.music_assistant.client.data.model.client.ImageInfo
 import io.music_assistant.client.data.model.client.ImageType
 import io.music_assistant.client.data.model.client.MediaType
@@ -22,6 +24,10 @@ data class MediaCollection(
     override val uri: String?,
     override val images: Map<ImageType, ImageInfo>,
     val items: List<AppMediaItem>,
+    /** Album series only: its type and source, and the library ids of the albums removed from it. */
+    val seriesType: AlbumSeriesType? = null,
+    val seriesSource: AlbumSeriesSource? = null,
+    val hiddenItemIds: List<String> = emptyList(),
 ) : AppMediaItem() {
     // No favorite state, so the copy is the item itself.
     override fun withFavorite(favorite: Boolean?) = this
@@ -39,10 +45,15 @@ data class MediaCollection(
     /** True for a series of albums, false for an audiobook series. */
     val isAlbumSeries: Boolean get() = itemMediaType == MediaType.ALBUM
 
-    override fun equals(other: Any?): Boolean =
-        other is MediaCollection && super.equals(other) && items == other.items
+    /** True for a series the user created, which can be deleted and whose albums leave it. */
+    val isCustomSeries: Boolean get() = seriesSource == AlbumSeriesSource.CUSTOM
 
-    override fun hashCode(): Int = super.hashCode() + items.hashCode()
+    override fun equals(other: Any?): Boolean =
+        other is MediaCollection && super.equals(other) && items == other.items &&
+            seriesType == other.seriesType && seriesSource == other.seriesSource &&
+            hiddenItemIds == other.hiddenItemIds
+
+    override fun hashCode(): Int = super.hashCode() + items.hashCode() + hiddenItemIds.hashCode()
 
     companion object {
         // The server names a collection "<media type>___<collection title>".

@@ -64,11 +64,11 @@ import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.ImageType
 import io.music_assistant.client.data.model.client.MediaType
 import io.music_assistant.client.data.model.client.ProviderDetails
+import io.music_assistant.client.data.model.client.SeriesEntry
 import io.music_assistant.client.data.model.client.SortField
 import io.music_assistant.client.data.model.client.SortOption
 import io.music_assistant.client.data.model.client.SubItemContext
 import io.music_assistant.client.data.model.client.itemDescription
-import io.music_assistant.client.data.model.client.SeriesEntry
 import io.music_assistant.client.data.model.client.items.Album
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.Artist
@@ -100,7 +100,9 @@ import io.music_assistant.client.ui.compose.common.DpadRememberedFocus
 import io.music_assistant.client.ui.compose.common.ExtractedColors
 import io.music_assistant.client.ui.compose.common.ExtractedColorsSource
 import io.music_assistant.client.ui.compose.common.LocalDpadNavigation
+import io.music_assistant.client.ui.compose.common.LocalGrantedScopes
 import io.music_assistant.client.ui.compose.common.NoOverscroll
+import io.music_assistant.client.ui.compose.common.icons.BookshelfIcon
 import io.music_assistant.client.ui.compose.common.items.AlbumWithMenu
 import io.music_assistant.client.ui.compose.common.items.ArtistWithMenu
 import io.music_assistant.client.ui.compose.common.items.AudiobookWithMenu
@@ -131,12 +133,14 @@ import io.music_assistant.client.ui.compose.common.rememberDynamicColorsEnabled
 import io.music_assistant.client.ui.compose.common.rememberExtractedColorsSource
 import io.music_assistant.client.ui.compose.common.toDisplayString
 import io.music_assistant.client.ui.compose.common.viewmodel.ActionsViewModel
-import io.music_assistant.client.ui.compose.common.icons.BookshelfIcon
 import io.music_assistant.client.ui.compose.grid.gridItemMinSize
 import io.music_assistant.client.ui.compose.home.players.LyricsSheet
 import io.music_assistant.client.ui.compose.home.players.LyricsSheetKind
 import io.music_assistant.client.ui.compose.item.artist.ArtistDetailsViewModel
 import io.music_assistant.client.ui.compose.item.artist.ArtistDetailsViewModel.Section
+import io.music_assistant.client.ui.compose.library.series.AlbumSeriesSequenceDialog
+import io.music_assistant.client.ui.compose.library.series.LocalAlbumSeriesActions
+import io.music_assistant.client.ui.compose.library.series.albumInSeriesEntries
 import io.music_assistant.client.ui.compose.nav.TopBarLayout
 import io.music_assistant.client.ui.compose.provider.ProviderViewModel
 import io.music_assistant.client.ui.fullBleed
@@ -144,6 +148,7 @@ import io.music_assistant.client.ui.theme.AppTheme
 import kotlinx.coroutines.flow.StateFlow
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.album_disc_header
+import musicassistantclient.composeapp.generated.resources.album_series_edit_sequence
 import musicassistantclient.composeapp.generated.resources.artist_section_albums
 import musicassistantclient.composeapp.generated.resources.artist_section_all_audiobooks
 import musicassistantclient.composeapp.generated.resources.artist_section_appears_on
@@ -189,43 +194,50 @@ fun ItemDetailsScreen(
 ) {
     val state by itemDetailsViewModel.state.collectAsStateWithLifecycle()
     val refreshAction by itemDetailsViewModel.refreshAction.collectAsStateWithLifecycle()
+    // a deleted series has no page left to show
+    LaunchedEffect(state.seriesDeleted) { if (state.seriesDeleted) onBack() }
+    val seriesActions = remember(itemDetailsViewModel, state.seriesVisibility, state.seriesHiddenIds) {
+        itemDetailsViewModel.albumSeriesActions(state.seriesVisibility, state.seriesHiddenIds)
+    }
 
-    ItemDetails(
-        contentPadding = contentPadding,
-        state = state,
-        onBack = onBack,
-        viewModeProvider = { type ->
-            viewModeViewModel.viewModeFor(type).collectAsStateWithLifecycle().value
-        },
-        onToggleViewMode = viewModeViewModel::toggleFor,
-        onNavigateToItem = onNavigateToItem,
-        onNavigateToList = onNavigateToList,
-        geEditablePlaylists = actionsViewModel::getEditablePlaylists,
-        createPlaylist = actionsViewModel::createPlaylist,
-        addToPlaylist = actionsViewModel::addToPlaylist,
-        onLibraryClick = actionsViewModel::onLibraryClick,
-        onFavoriteChange = actionsViewModel::onFavoriteChange,
-        onMarkPlayed = actionsViewModel::onMarkPlayed,
-        onMarkUnplayed = actionsViewModel::onMarkUnplayed,
-        onRemoveFromPlaylist = { id, positions ->
-            actionsViewModel.removeFromPlaylist(id, positions, itemDetailsViewModel::reload)
-        },
-        providerIconFetcher = providerViewModel.providerIconFetcher(),
-        onPlayClick = itemDetailsViewModel::onPlayClick,
-        onChapterClick = itemDetailsViewModel::onChapterClick,
-        onChildPlayClick = itemDetailsViewModel::onPlayClick,
-        onPlayItems = actionsViewModel::onPlayItemsClick,
-        onPlayableItemsSortChanged = itemDetailsViewModel::onPlayableItemsSortChanged,
-        onPlayableItemsQueryChanged = itemDetailsViewModel::onPlayableItemsQueryChanged,
-        onEpisodesPlayedFilterToggled = itemDetailsViewModel::onEpisodesPlayedFilterToggled,
-        onTabSelected = itemDetailsViewModel::onTabSelected,
-        onLoadSimilarArtists = itemDetailsViewModel::loadSimilarArtists,
-        onRefreshPlaylist = itemDetailsViewModel::refreshPlaylistTracks,
-        refreshAction = refreshAction,
-        onRefreshItem = itemDetailsViewModel::refreshItem,
-        onSetDefaultVersion = itemDetailsViewModel::setAlbumGroupDefault,
-        providerDetails = providerViewModel::getProviderDetails,
-    )
+    CompositionLocalProvider(LocalAlbumSeriesActions provides seriesActions) {
+        ItemDetails(
+            contentPadding = contentPadding,
+            state = state,
+            onBack = onBack,
+            viewModeProvider = { type ->
+                viewModeViewModel.viewModeFor(type).collectAsStateWithLifecycle().value
+            },
+            onToggleViewMode = viewModeViewModel::toggleFor,
+            onNavigateToItem = onNavigateToItem,
+            onNavigateToList = onNavigateToList,
+            geEditablePlaylists = actionsViewModel::getEditablePlaylists,
+            createPlaylist = actionsViewModel::createPlaylist,
+            addToPlaylist = actionsViewModel::addToPlaylist,
+            onLibraryClick = actionsViewModel::onLibraryClick,
+            onFavoriteChange = actionsViewModel::onFavoriteChange,
+            onMarkPlayed = actionsViewModel::onMarkPlayed,
+            onMarkUnplayed = actionsViewModel::onMarkUnplayed,
+            onRemoveFromPlaylist = { id, positions ->
+                actionsViewModel.removeFromPlaylist(id, positions, itemDetailsViewModel::reload)
+            },
+            providerIconFetcher = providerViewModel.providerIconFetcher(),
+            onPlayClick = itemDetailsViewModel::onPlayClick,
+            onChapterClick = itemDetailsViewModel::onChapterClick,
+            onChildPlayClick = itemDetailsViewModel::onPlayClick,
+            onPlayItems = actionsViewModel::onPlayItemsClick,
+            onPlayableItemsSortChanged = itemDetailsViewModel::onPlayableItemsSortChanged,
+            onPlayableItemsQueryChanged = itemDetailsViewModel::onPlayableItemsQueryChanged,
+            onEpisodesPlayedFilterToggled = itemDetailsViewModel::onEpisodesPlayedFilterToggled,
+            onTabSelected = itemDetailsViewModel::onTabSelected,
+            onLoadSimilarArtists = itemDetailsViewModel::loadSimilarArtists,
+            onRefreshPlaylist = itemDetailsViewModel::refreshPlaylistTracks,
+            refreshAction = refreshAction,
+            onRefreshItem = itemDetailsViewModel::refreshItem,
+            onSetDefaultVersion = itemDetailsViewModel::setAlbumGroupDefault,
+            providerDetails = providerViewModel::getProviderDetails,
+        )
+    }
 }
 
 @Composable
@@ -1028,6 +1040,21 @@ private fun albumsTabBody(
     // Built here because the grid content below is not a @Composable scope.
     val albumRows = albumsState.tabRows()
     val albumKeys = remember(albumRows) { albumRows.lazyListOccurrenceKeys() }
+    // the albums of a series the user can edit get the series entries in their menu
+    val series = (parentItem as? MediaCollection)?.takeIf { it.isAlbumSeries }
+    val seriesActions = LocalAlbumSeriesActions.current
+        ?.takeIf { series != null && LocalGrantedScopes.current.canEditLibrary }
+    var renumbering by remember { mutableStateOf<Album?>(null) }
+    renumbering?.let { album ->
+        if (series != null && seriesActions != null) {
+            AlbumSeriesSequenceDialog(
+                title = stringResource(Res.string.album_series_edit_sequence),
+                current = album.series.firstOrNull { it.title == series.name }?.sequence,
+                onSave = { seriesActions.onSetSequence(series, album, it) },
+                onDismiss = { renumbering = null },
+            )
+        }
+    }
     return {
         tabListBody(albumsState) { albums ->
             itemsIndexed(
@@ -1049,6 +1076,11 @@ private fun albumsTabBody(
                         playlistActions = playlistActions,
                         libraryActions = libraryActions,
                         providerIconFetcher = providerIconFetcher,
+                        extraEntries = if (series != null && seriesActions != null) {
+                            albumInSeriesEntries(series, album, seriesActions) { renumbering = it }
+                        } else {
+                            emptyList()
+                        },
                     )
                 }
             }
@@ -1114,8 +1146,9 @@ private fun enrichmentSubtitle(
     if (enrichment != null) {
         val total = enrichment.totalTrackCount
         if (total > 0) parts += pluralStringResource(Res.plurals.item_track_count, total, total)
-        if (enrichment.catalogNumbers.isNotEmpty())
+        if (enrichment.catalogNumbers.isNotEmpty()) {
             parts += enrichment.catalogNumbers.joinToString(", ")
+        }
     }
     album.version?.takeIf { it.isNotBlank() }?.let { parts += it }
     return parts.joinToString(" · ")

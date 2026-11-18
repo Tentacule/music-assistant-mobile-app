@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import io.music_assistant.client.api.Request
 import io.music_assistant.client.data.ItemDetailsMainDataSource
+import io.music_assistant.client.data.model.client.AlbumSeriesType
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.MediaCollection
 import io.music_assistant.client.data.play.PlayDispatcher
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import musicassistantclient.composeapp.generated.resources.Res
+import musicassistantclient.composeapp.generated.resources.album_series_save_failed
 import musicassistantclient.composeapp.generated.resources.series_hidden_failed
 import org.jetbrains.compose.resources.getString
 
@@ -35,6 +37,8 @@ class SeriesListViewModel(
     data class State(
         val showHidden: Boolean = false,
         val searchQuery: String = "",
+        /** Only the series of this type are listed; null lists every type. */
+        val seriesType: AlbumSeriesType? = null,
         val series: DataState<List<MediaCollection>> = DataState.Loading(),
     )
 
@@ -58,6 +62,24 @@ class SeriesListViewModel(
     fun onSearchQueryChanged(query: String) {
         _state.update { it.copy(searchQuery = query) }
         load()
+    }
+
+    fun onSeriesTypeChanged(type: AlbumSeriesType?) {
+        _state.update { it.copy(seriesType = type) }
+        load()
+    }
+
+    /** Creates a series of the user's own, which the list shows while it is empty. */
+    fun onCreateSeries(name: String, type: AlbumSeriesType) {
+        viewModelScope.launch {
+            mediaItemRepository.editAlbumSeries(Request.Album.createSeries(name, type))
+                // the new series shows up in the list
+                .onSuccess { load() }
+                .onFailure {
+                    Logger.withTag(TAG).e(it) { "Could not create series $name" }
+                    _toasts.emit(getString(Res.string.album_series_save_failed))
+                }
+        }
     }
 
     /** Hides [series] from the list, or shows it again when the list holds the hidden series. */
@@ -98,11 +120,11 @@ class SeriesListViewModel(
     }
 
     private fun load() {
-        val (showHidden, query) = _state.value.let { it.showHidden to it.searchQuery }
+        val (showHidden, query, type) = _state.value.let { Triple(it.showHidden, it.searchQuery, it.seriesType) }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(series = DataState.Loading()) }
-            val result = mediaItemRepository.fetchMediaItems(Request.Album.seriesList(showHidden, query))
+            val result = mediaItemRepository.fetchMediaItems(Request.Album.seriesList(showHidden, query, type))
             _state.update { state ->
                 state.copy(
                     series = result.fold(

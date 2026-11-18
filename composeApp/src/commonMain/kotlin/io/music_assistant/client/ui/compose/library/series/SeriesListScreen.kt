@@ -11,9 +11,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.music_assistant.client.data.model.client.AlbumSeriesType
 import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.items.MediaCollection
 import io.music_assistant.client.data.play.PlayMode
@@ -49,6 +55,9 @@ import io.music_assistant.client.ui.compose.grid.gridItemMinSize
 import io.music_assistant.client.ui.compose.nav.TopBarLayout
 import io.music_assistant.client.ui.compose.search.SearchInput
 import musicassistantclient.composeapp.generated.resources.Res
+import musicassistantclient.composeapp.generated.resources.album_series_new
+import musicassistantclient.composeapp.generated.resources.album_series_type
+import musicassistantclient.composeapp.generated.resources.album_series_type_all
 import musicassistantclient.composeapp.generated.resources.cd_close
 import musicassistantclient.composeapp.generated.resources.common_back
 import musicassistantclient.composeapp.generated.resources.library_quick_search
@@ -84,6 +93,9 @@ fun SeriesListScreen(
             SeriesTopBar(
                 showHidden = state.showHidden,
                 onToggleShowHidden = viewModel::onShowHiddenToggled,
+                seriesType = state.seriesType,
+                onSeriesTypeChanged = viewModel::onSeriesTypeChanged,
+                onCreateSeries = viewModel::onCreateSeries.takeIf { LocalGrantedScopes.current.canEditLibrary },
                 searchQuery = state.searchQuery,
                 onSearchQueryChanged = viewModel::onSearchQueryChanged,
                 onBack = onBack,
@@ -157,11 +169,23 @@ private fun SeriesGrid(
 private fun SeriesTopBar(
     showHidden: Boolean,
     onToggleShowHidden: () -> Unit,
+    seriesType: AlbumSeriesType?,
+    onSeriesTypeChanged: (AlbumSeriesType?) -> Unit,
+    onCreateSeries: ((String, AlbumSeriesType) -> Unit)?,
     searchQuery: String,
     onSearchQueryChanged: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     var showSearch by remember { mutableStateOf(searchQuery.isNotEmpty()) }
+    var showTypeMenu by remember { mutableStateOf(false) }
+    var showCreate by remember { mutableStateOf(false) }
+    if (showCreate && onCreateSeries != null) {
+        CreateAlbumSeriesDialog(
+            title = stringResource(Res.string.album_series_new),
+            onCreate = onCreateSeries,
+            onDismiss = { showCreate = false },
+        )
+    }
     TopAppBar(
         title = {
             if (showSearch) {
@@ -180,6 +204,32 @@ private fun SeriesTopBar(
             }
         },
         actions = {
+            onCreateSeries?.let {
+                IconButton(onClick = { showCreate = true }) {
+                    Icon(Icons.Default.Add, stringResource(Res.string.album_series_new))
+                }
+            }
+            Box {
+                IconToggleButton(checked = seriesType != null, onCheckedChange = { showTypeMenu = true }) {
+                    Icon(Icons.Default.Category, stringResource(Res.string.album_series_type))
+                }
+                DropdownMenu(expanded = showTypeMenu, onDismissRequest = { showTypeMenu = false }) {
+                    (listOf(null) + AlbumSeriesType.entries).forEach { type ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(stringResource(type?.label ?: Res.string.album_series_type_all))
+                            },
+                            leadingIcon = {
+                                if (type == seriesType) Icon(Icons.Default.Check, null)
+                            },
+                            onClick = {
+                                showTypeMenu = false
+                                onSeriesTypeChanged(type)
+                            },
+                        )
+                    }
+                }
+            }
             IconToggleButton(checked = showHidden, onCheckedChange = { onToggleShowHidden() }) {
                 Icon(Icons.Default.VisibilityOff, stringResource(Res.string.series_show_hidden))
             }

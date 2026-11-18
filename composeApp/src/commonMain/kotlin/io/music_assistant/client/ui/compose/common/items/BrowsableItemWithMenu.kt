@@ -50,6 +50,7 @@ fun AlbumWithMenu(
     providerIconFetcher: ProviderIconFetcher?,
     subtitle: AlbumSubtitle = AlbumSubtitle.ARTISTS,
     customSubtitle: String? = null,
+    extraEntries: List<ExtraMenuEntry> = emptyList(),
 ) {
     BrowsableItemWithMenu(
         modifier = when (viewMode) {
@@ -63,6 +64,7 @@ fun AlbumWithMenu(
         onPlayOption = onPlayOption,
         playlistActions = playlistActions,
         libraryActions = libraryActions,
+        extraEntries = extraEntries,
     ) { mod, onClick, onLongClick ->
         when (viewMode) {
             ViewMode.LIST -> AlbumRowItem(
@@ -374,6 +376,7 @@ private fun <T : AppMediaItem> BrowsableItemWithMenu(
     libraryActions: LibraryActions,
     progressActions: ProgressActions? = null,
     extraEntry: ExtraMenuEntry? = null,
+    extraEntries: List<ExtraMenuEntry> = emptyList(),
     itemComposable: @Composable (
         modifier: Modifier,
         onClick: (T) -> Unit,
@@ -442,7 +445,7 @@ private fun <T : AppMediaItem> BrowsableItemWithMenu(
                 }
             }
             navOptions.forEach { it.MenuItem(onClose = { expandedItemId = null }) }
-            extraEntry?.let { entry ->
+            (listOfNotNull(extraEntry) + extraEntries).forEach { entry ->
                 DropdownMenuItem(
                     text = { Text(stringResource(entry.label)) },
                     onClick = {

@@ -111,6 +111,8 @@ import io.music_assistant.client.ui.compose.common.items.resolveDetailOverflowAc
 import io.music_assistant.client.ui.compose.common.items.toOverflowOption
 import io.music_assistant.client.ui.compose.common.painters.rememberPlaceholderPainter
 import io.music_assistant.client.ui.compose.common.providers.ProviderIconFetcher
+import io.music_assistant.client.ui.compose.library.series.AlbumSeriesKindLine
+import io.music_assistant.client.ui.compose.library.series.albumSeriesMenuOptions
 import io.music_assistant.client.ui.compose.search.SearchInput
 import io.music_assistant.client.ui.contentColorByLuminance
 import io.music_assistant.client.ui.dpadRestingFill
@@ -233,6 +235,13 @@ fun ItemHeader(
                     onSeriesClick = { entry -> navigateToItem(MediaCollection.albumSeries(entry.title)) },
                     textAlign = textAlign,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            (item as? MediaCollection)?.takeIf { it.isAlbumSeries }?.let { series ->
+                AlbumSeriesKindLine(
+                    series = series,
+                    textAlign = textAlign,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
             description?.let {
@@ -539,9 +548,10 @@ private fun ItemOverflow(
             }
         }
     }
+    val albumSeries = albumSeriesMenuOptions(item)
     OverflowMenuButton(
         options = canonical + item.navigationOptions(navigateToItem, containerItem = item) + similarArtists +
-            lyrics + defaultVersion + refresh + dynamicColorsMenuOption(),
+            lyrics + defaultVersion + albumSeries + refresh + dynamicColorsMenuOption(),
     ) { onClick ->
         ItemActionButton(onClick = onClick, fill = fill) {
             Icon(

@@ -46,7 +46,9 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Duration.Companion.seconds
 
 interface MediaItemRepository {
@@ -69,6 +71,9 @@ interface MediaItemRepository {
 
     /** Hides an album series from the series list, or shows it again. */
     suspend fun setAlbumSeriesHidden(itemId: String, hidden: Boolean): Result<Unit> = Result.success(Unit)
+
+    /** Sends a command editing the album series (create, retype, delete, add or remove an album). */
+    suspend fun editAlbumSeries(request: Request): Result<Unit> = Result.success(Unit)
 
     /**
      * MB enrichment (catalog number, label, track count) for all versions of an album the user
@@ -126,6 +131,16 @@ class ServiceClientMediaItemRepository(
     override suspend fun setAlbumSeriesHidden(itemId: String, hidden: Boolean): Result<Unit> =
         withContext(workDispatcher) {
             apiClient.sendRequest(Request.Album.setSeriesHidden(itemId, hidden)).map { }
+        }
+
+    override suspend fun editAlbumSeries(request: Request): Result<Unit> =
+        withContext(workDispatcher) {
+            apiClient.sendRequest(request).mapCatching { answer ->
+                // the server answers a refused edit with an error, not with a failed request
+                if (answer.json.containsKey("error_code")) {
+                    error(answer.json["details"]?.jsonPrimitive?.contentOrNull ?: "Series edit refused")
+                }
+            }
         }
 
     override suspend fun fetchMediaItems(request: Request): Result<List<AppMediaItem>> =

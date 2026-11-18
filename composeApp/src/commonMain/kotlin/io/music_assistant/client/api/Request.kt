@@ -4,6 +4,8 @@ import io.music_assistant.client.api.Request.Library.recommendations
 import io.music_assistant.client.data.factory.toLyricsRequestArg
 import io.music_assistant.client.data.factory.toMarkMediaItem
 import io.music_assistant.client.data.model.client.AlbumSeriesFilter
+import io.music_assistant.client.data.model.client.AlbumSeriesType
+import io.music_assistant.client.data.model.client.AlbumVisibility
 import io.music_assistant.client.data.model.client.MediaType
 import io.music_assistant.client.data.model.client.QueueOption
 import io.music_assistant.client.data.model.client.RepeatMode
@@ -884,11 +886,14 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
             },
         )
 
-        /** An album series with its albums, in the series order. */
-        fun getCollection(itemId: String) = Request(
+        /** An album series with its albums in the series order: those in it, removed, or both. */
+        fun getCollection(itemId: String, visibility: AlbumVisibility = AlbumVisibility.VISIBLE) = Request(
             command = APICommands.MUSIC_ALBUMS_GET_COLLECTION,
             args = buildJsonObject {
                 put("item_id", JsonPrimitive(itemId))
+                if (visibility != AlbumVisibility.VISIBLE) {
+                    put("album_visibility", JsonPrimitive(visibility.serverValue))
+                }
             },
         )
 
@@ -916,12 +921,65 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
         )
 
         /** The album series of the library, [hidden] or shown, each with its albums. */
-        fun seriesList(hidden: Boolean, search: String? = null) = Request(
+        fun seriesList(hidden: Boolean, search: String? = null, type: AlbumSeriesType? = null) = Request(
             command = APICommands.MUSIC_ALBUM_GROUPS_SERIES,
             args = buildJsonObject {
                 put("hidden", JsonPrimitive(hidden))
                 search?.takeIf { it.isNotBlank() }?.let { put("search", JsonPrimitive(it)) }
+                type?.let { put("series_type", JsonPrimitive(it.serverValue)) }
                 put("limit", JsonPrimitive(0))
+            },
+        )
+
+        /** Creates an album series of the user's own, empty until albums are added. */
+        fun createSeries(name: String, type: AlbumSeriesType) = Request(
+            command = APICommands.MUSIC_ALBUM_GROUPS_CREATE_SERIES,
+            args = buildJsonObject {
+                put("name", JsonPrimitive(name))
+                put("series_type", JsonPrimitive(type.serverValue))
+            },
+        )
+
+        /** Sets the type of an album series, which a metadata refresh keeps. */
+        fun setSeriesType(itemId: String, type: AlbumSeriesType) = Request(
+            command = APICommands.MUSIC_ALBUM_GROUPS_SET_SERIES_TYPE,
+            args = buildJsonObject {
+                put("item_id", JsonPrimitive(itemId))
+                put("series_type", JsonPrimitive(type.serverValue))
+            },
+        )
+
+        /** Deletes an album series of the user's own. */
+        fun deleteSeries(itemId: String) = Request(
+            command = APICommands.MUSIC_ALBUM_GROUPS_DELETE_SERIES,
+            args = buildJsonObject { put("item_id", JsonPrimitive(itemId)) },
+        )
+
+        /** Adds a library album to a series, or gives it a new [sequence] there (null for none). */
+        fun addSeriesAlbum(itemId: String, albumId: String, sequence: String?) = Request(
+            command = APICommands.MUSIC_ALBUM_GROUPS_ADD_SERIES_ALBUM,
+            args = buildJsonObject {
+                put("item_id", JsonPrimitive(itemId))
+                put("album_id", JsonPrimitive(albumId))
+                put("sequence", JsonPrimitive(sequence?.trim()?.takeIf { it.isNotEmpty() }))
+            },
+        )
+
+        /** Takes an album out of a series: it leaves one's own, and is hidden in a MusicBrainz one. */
+        fun removeSeriesAlbum(itemId: String, albumId: String) = Request(
+            command = APICommands.MUSIC_ALBUM_GROUPS_REMOVE_SERIES_ALBUM,
+            args = buildJsonObject {
+                put("item_id", JsonPrimitive(itemId))
+                put("album_id", JsonPrimitive(albumId))
+            },
+        )
+
+        /** Puts an album removed from a MusicBrainz series back in it, at its number. */
+        fun restoreSeriesAlbum(itemId: String, albumId: String) = Request(
+            command = APICommands.MUSIC_ALBUM_GROUPS_RESTORE_SERIES_ALBUM,
+            args = buildJsonObject {
+                put("item_id", JsonPrimitive(itemId))
+                put("album_id", JsonPrimitive(albumId))
             },
         )
 

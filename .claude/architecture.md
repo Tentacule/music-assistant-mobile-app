@@ -189,6 +189,17 @@ actual class PlatformFeature {
   A user with `library.write` hides a series from the menu of its tile, or shows it again
   (`music/album_groups/set_series_hidden`, `ExtraMenuEntry` on `MediaCollectionWithMenu`). The hidden state
   is global, and it changes the series list only: the album list and its series filter keep every series.
+- **Album series editing** (fork commands, `music/album_groups/*`): a series has a type (`AlbumSeriesType`:
+  album series, list of best albums, personal) and a source (`AlbumSeriesSource`: MusicBrainz or custom),
+  carried in the collection metadata with the ids of the albums removed from it (`hidden_item_ids`). The
+  series list creates a series of one's own (`create_series`) and filters on the type (`series_type`). The
+  item page gets the edits through `LocalAlbumSeriesActions` (`ui/compose/library/series/`), which
+  `ItemDetailsScreen` provides from `ItemDetailsViewModel`: "Add to a series" in the menu of a library
+  album; the album filter (`album_visibility` of `get_collection`: in the series, removed, all), "Change
+  the type" and "Delete" (custom only) in the menu of a series; renumber, remove or put back in the menu
+  of an album of the series (`extraEntries` of `AlbumWithMenu`). Removing an album from a MusicBrainz
+  series hides it on the server, so a metadata refresh does not add it back. A refused edit comes back as
+  an RPC error answer, so `editAlbumSeries` fails on `error_code`, and `ErrorMessageBus` shows the details.
 - **Album years**: `Album.year` is the year of the edition, and `metadata.original_year` (a fork field) the
   first release of the album, from the original date tags or MusicBrainz, shared by the versions of a release
   group. `Album.displayYear` gives the first one, else the edition. The lists, the artist rows and the year

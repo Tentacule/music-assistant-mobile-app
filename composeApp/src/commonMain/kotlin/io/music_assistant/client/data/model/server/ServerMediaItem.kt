@@ -116,6 +116,10 @@ data class ServerMetadata(
     @SerialName("last_refresh") val lastRefresh: Long? = null,
     /** The series (collections) the item is part of, with its number in each when known. */
     @SerialName("collections") val collections: List<ServerMediaItemCollection>? = null,
+    /** Album series: their type, where they come from and the albums removed from them. */
+    @SerialName("series_type") val seriesType: String? = null,
+    @SerialName("series_source") val seriesSource: String? = null,
+    @SerialName("hidden_item_ids") val hiddenItemIds: List<String>? = null,
 )
 
 /**
