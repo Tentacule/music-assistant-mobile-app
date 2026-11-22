@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Input
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -60,6 +61,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -85,6 +87,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
+import io.music_assistant.client.api.DeepLinkBus
 import io.music_assistant.client.data.announcement.AnnouncementRepository
 import io.music_assistant.client.data.hasFavoritableStreamTrack
 import io.music_assistant.client.data.model.client.AppMediaItemFixtures
@@ -92,6 +95,7 @@ import io.music_assistant.client.data.model.client.PlayerData
 import io.music_assistant.client.data.model.client.PlayerDataFixtures
 import io.music_assistant.client.data.model.client.PlayerDataFixtures.toQueue
 import io.music_assistant.client.data.model.client.PlayerDataFixtures.toQueueTrack
+import io.music_assistant.client.data.model.client.PlayerSource
 import io.music_assistant.client.data.model.client.QueueOption
 import io.music_assistant.client.data.model.client.chapterSeekSeconds
 import io.music_assistant.client.data.model.client.items.AppMediaItem
@@ -100,6 +104,7 @@ import io.music_assistant.client.data.model.client.items.Track
 import io.music_assistant.client.data.model.client.waveformKey
 import io.music_assistant.client.data.play.PlayMode
 import io.music_assistant.client.data.repository.QueueOverlayRepository
+import io.music_assistant.client.data.share.DeviceAudioRouter
 import io.music_assistant.client.ui.alphaOn
 import io.music_assistant.client.ui.compose.common.CenteredThreeSlotRow
 import io.music_assistant.client.ui.compose.common.DataState
@@ -114,6 +119,7 @@ import io.music_assistant.client.ui.compose.common.ToastState
 import io.music_assistant.client.ui.compose.common.action.PlayerAction
 import io.music_assistant.client.ui.compose.common.action.QueueAction
 import io.music_assistant.client.ui.compose.common.bufferIndicatorMenuOption
+import io.music_assistant.client.ui.compose.common.copyPlayLinkMenuOption
 import io.music_assistant.client.ui.compose.common.dynamicColorsMenuOption
 import io.music_assistant.client.ui.compose.common.icons.VolumeIcon
 import io.music_assistant.client.ui.compose.common.icons.VolumeMutedIcon
@@ -128,6 +134,10 @@ import io.music_assistant.client.ui.compose.home.CollapsibleQueue
 import io.music_assistant.client.ui.compose.home.HomeScreenViewModel
 import io.music_assistant.client.ui.compose.home.HorizontalPagerIndicator
 import io.music_assistant.client.ui.compose.home.Queue
+import io.music_assistant.client.ui.compose.home.players.share.DeviceAudioIcon
+import io.music_assistant.client.ui.compose.home.players.share.SharedDeviceInfo
+import io.music_assistant.client.ui.compose.home.players.share.StopDeviceAudioIcon
+import io.music_assistant.client.ui.compose.home.players.share.rememberDeviceAudioShareUi
 import io.music_assistant.client.ui.compose.provider.ProviderViewModel
 import io.music_assistant.client.ui.inactive
 import io.music_assistant.client.ui.utils.FoldRegion
@@ -150,11 +160,15 @@ import musicassistantclient.composeapp.generated.resources.bound_player_playing_
 import musicassistantclient.composeapp.generated.resources.cd_more
 import musicassistantclient.composeapp.generated.resources.cd_mute
 import musicassistantclient.composeapp.generated.resources.cd_unmute
+import musicassistantclient.composeapp.generated.resources.device_audio_blocked_local_playing
+import musicassistantclient.composeapp.generated.resources.device_audio_play_here
+import musicassistantclient.composeapp.generated.resources.device_audio_stop
 import musicassistantclient.composeapp.generated.resources.player_power_off
 import musicassistantclient.composeapp.generated.resources.player_power_on
 import musicassistantclient.composeapp.generated.resources.players_dsp_settings
 import musicassistantclient.composeapp.generated.resources.players_loading
 import musicassistantclient.composeapp.generated.resources.players_none_available
+import musicassistantclient.composeapp.generated.resources.players_select_source
 import musicassistantclient.composeapp.generated.resources.queue_clear
 import musicassistantclient.composeapp.generated.resources.queue_label
 import musicassistantclient.composeapp.generated.resources.queue_no_other_players
@@ -245,6 +259,8 @@ fun PlayersPager(
             .collectAsStateWithLifecycle()
         // Write actions the user's role cannot run stay hidden.
         val grantedScopes = LocalGrantedScopes.current
+        val deviceAudioRouter = koinInject<DeviceAudioRouter>()
+        val deviceAudio = rememberDeviceAudioShareUi(state.playerData, deviceAudioRouter)
 
         val playerAction1 =
             { data: PlayerData, action: PlayerAction ->
@@ -344,13 +360,24 @@ fun PlayersPager(
                 val playerId = player.playerId
                 val currentQueueItem = player.queueInfo?.currentItem
                 val currentTrack = currentQueueItem?.track as? Track
+                val isCurrentPage = page == playerPagerState.currentPage
+                val trackLyrics = currentTrack?.let { track ->
+                    // Recreate collection on identity/metadata changes: never retain another track's value.
+                    key(track.provider, track.itemId, track.lyrics) {
+                        if (expanded && isCurrentPage) {
+                            LaunchedEffect(Unit) { homeScreenViewModel.loadTrackLyrics(track) }
+                        }
+                        remember { homeScreenViewModel.trackLyrics(track) }
+                            .collectAsStateWithLifecycle().value.dataOrNull
+                    }
+                }
                 // The transcript of an episode loads once its page is expanded, like the web fullscreen player.
                 val transcript = (currentQueueItem?.track as? PodcastEpisode)?.takeIf { expanded }?.let { episode ->
                     LaunchedEffect(episode.provider, episode.itemId) { homeScreenViewModel.loadTranscript(episode) }
                     remember(episode.provider, episode.itemId) { homeScreenViewModel.transcript(episode) }
                         .collectAsStateWithLifecycle().value.dataOrNull
                 }
-                val lyrics = currentTrack?.lyrics ?: transcript
+                val lyrics = trackLyrics ?: transcript
                 // The waveform of a track loads once its page is expanded and the user turned it on.
                 val waveform = player.queueId?.takeIf { expanded && showWaveform }?.let { queueId ->
                     currentQueueItem?.waveformKey?.let { key ->
@@ -381,6 +408,25 @@ fun PlayersPager(
                     {
                         dialogRequest = PlayerDialogRequest.AmbientSound(playerId)
                     }
+                }
+                val deviceAudioOption = when {
+                    deviceAudio.sharing -> OverflowMenuOption(
+                        title = stringResource(Res.string.device_audio_stop),
+                        icon = StopDeviceAudioIcon,
+                        onClick = deviceAudioRouter::stop,
+                    )
+
+                    deviceAudio.canStartOn(player) -> OverflowMenuOption(
+                        title = stringResource(Res.string.device_audio_play_here),
+                        // The share restarts the audio link of the device, which would break its playback.
+                        subtitle = stringResource(Res.string.device_audio_blocked_local_playing)
+                            .takeIf { deviceAudio.blockedByLocalPlayback },
+                        icon = DeviceAudioIcon,
+                        enabled = !deviceAudio.blockedByLocalPlayback,
+                        onClick = { dialogRequest = PlayerDialogRequest.DeviceAudio(playerId) },
+                    )
+
+                    else -> null
                 }
                 val onLyricsClick: () -> Unit = remember(playerId, lyricsItemId) {
                     {
@@ -447,8 +493,10 @@ fun PlayersPager(
                         // recomposition — otherwise collectAsStateWithLifecycle would
                         // tear down and restart the position collector on every pass.
                         val queueId = player.queueInfo?.id
-                        val livePositionFlow = remember(queueId) {
-                            queueId?.let { homeScreenViewModel.observePosition(it) }
+                        // An external source has a position too, under its own key.
+                        val positionKey = player.positionKey
+                        val livePositionFlow = remember(positionKey) {
+                            positionKey?.let { homeScreenViewModel.observePosition(it) }
                         }
                         // Buffered-ahead seconds — local player only, and only when the user has the
                         // buffer indicator enabled; remote players / disabled → null (no segment).
@@ -461,9 +509,6 @@ fun PlayersPager(
                                 null
                             }
                         }
-                        // Only the displayed page drives the shared lyrics VM, so the button
-                        // tracks the player currently on screen.
-                        val isCurrentPage = page == playerPagerState.currentPage
                         if (!expanded) {
                             CollapsedPlayerPage(
                                 isWideScreen = isWideScreen,
@@ -475,6 +520,7 @@ fun PlayersPager(
                                 playerAction = playerAction1,
                                 chapterProgressEnabled = chapterProgressEnabled,
                                 livePositionFlow = livePositionFlow,
+                                playsDeviceAudio = deviceAudio.target?.playerId == playerId,
                             )
                         } else {
                             ExpandedPlayerPage(
@@ -495,6 +541,8 @@ fun PlayersPager(
                                 onAmbientSoundButton = onAmbientSoundButton.takeIf {
                                     overlayAvailable && player.queueInfo?.overlay != null
                                 },
+                                deviceAudioOption = deviceAudioOption,
+                                playsDeviceAudio = deviceAudio.target?.playerId == playerId,
                                 playerAction = playerAction1,
                                 onAddToPlaylist = onAddToPlaylist.takeIf { grantedScopes.canEditLibrary },
                                 onStartEndlessMix = onStartEndlessMix,
@@ -552,6 +600,14 @@ fun PlayersPager(
                             playerName = player.player.name,
                             parent = it,
                             moveToPlayer = moveToPlayer,
+                        )
+                    }
+                    // The device does not play while its audio is shared.
+                    if (player.isLocal && deviceAudio.sharing) {
+                        SharedDeviceInfo(
+                            modifier = Modifier.matchParentSize(),
+                            targetName = deviceAudio.target?.player?.name,
+                            onOpenTarget = { deviceAudio.target?.let { moveToPlayer(it.playerId) } },
                         )
                     }
                 }
@@ -615,6 +671,9 @@ private fun ExpandedPlayerPage(
     repeatLocksAutoplay: Boolean,
     onAnnounceButton: (() -> Unit)?,
     onAmbientSoundButton: (() -> Unit)?,
+    // Starts or stops the share of the device audio; null where neither applies.
+    deviceAudioOption: OverflowMenuOption? = null,
+    playsDeviceAudio: Boolean = false,
     playerAction: (PlayerData, PlayerAction) -> Unit,
     onAddToPlaylist: ((AppMediaItem) -> Unit)? = null,
     onStartEndlessMix: ((AppMediaItem) -> Unit)? = null,
@@ -744,6 +803,11 @@ private fun ExpandedPlayerPage(
                         onOpenDsp = onDspButton,
                         onAnnounce = onAnnounceButton,
                         onAmbientSound = onAmbientSoundButton,
+                        deviceAudioOption = deviceAudioOption,
+                        // The device audio share owns the source of its target.
+                        sourceChoices = player.player.sourceChoices
+                            .takeUnless { player.isLocal || playsDeviceAudio }
+                            .orEmpty(),
                         onAddToPlaylist = onAddToPlaylist,
                         showWaveformToggle = waveformToggleAvailable,
                         queueDjMenu = queueDjMenu,
@@ -783,6 +847,7 @@ private fun ExpandedPlayerPage(
                     CompactPlayerItem(
                         modifier = Modifier,
                         item = player,
+                        artworkIcon = DeviceAudioIcon.takeIf { playsDeviceAudio },
                         colors = colors,
                         playerAction = playerAction,
                         onSelectPlayer = if (isWideScreen && !isQueueExpanded) onSelectPlayer else null,
@@ -860,6 +925,7 @@ private fun ExpandedPlayerPage(
                                         )
                                     },
                                 item = player,
+                                artworkIcon = DeviceAudioIcon.takeIf { playsDeviceAudio },
                                 colors = colors,
                                 playerAction = playerAction,
                                 onFavoriteChange = onFavoriteChange,
@@ -1067,12 +1133,16 @@ private fun PlayerOverflowMenu(
     onOpenDsp: (() -> Unit)?,
     onAnnounce: (() -> Unit)?,
     onAmbientSound: (() -> Unit)?,
+    deviceAudioOption: OverflowMenuOption? = null,
+    // The sources that the user can select; empty hides the entry.
+    sourceChoices: List<PlayerSource> = emptyList(),
     onAddToPlaylist: ((AppMediaItem) -> Unit)? = null,
     showWaveformToggle: Boolean = false,
     queueDjMenu: QueueDjMenu? = null,
     onQueueDjSelected: (queueId: String, hostId: String?) -> Unit = { _, _ -> },
 ) {
     var transferMenuExpanded by remember { mutableStateOf(false) }
+    var sourceMenuExpanded by remember { mutableStateOf(false) }
     var queueDjMenuExpanded by remember { mutableStateOf(false) }
     val currentTrack = currentPlayer.queueInfo?.currentItem?.track as? Track
 
@@ -1173,6 +1243,32 @@ private fun PlayerOverflowMenu(
         }
     }.orEmpty()
 
+    val sourceOptions = sourceChoices.takeIf { it.isNotEmpty() }?.let { choices ->
+        Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
+            OverflowMenu(
+                expanded = sourceMenuExpanded,
+                onClose = { sourceMenuExpanded = false },
+                options = choices.map { source ->
+                    val active = currentPlayer.player.isActive(source)
+                    OverflowMenuOption(
+                        title = source.name,
+                        trailingIcon = Icons.Default.Check.takeIf { active },
+                        enabled = !active,
+                        onClick = { playerAction(PlayerAction.SelectSource(source.id)) },
+                    )
+                },
+            )
+        }
+        listOf(
+            OverflowMenuOption(
+                title = stringResource(Res.string.players_select_source),
+                icon = Icons.Default.Input,
+                trailingIcon = Icons.AutoMirrored.Default.ArrowRight,
+                onClick = { sourceMenuExpanded = true },
+            ),
+        )
+    }.orEmpty()
+
     // Power sits at the very top of the menu, ahead of queue/player/navigation options.
     val powerOption = if (currentPlayer.player.canPower) {
         // Reads the dormant state, not the raw flag: an unreachable player reports itself
@@ -1203,6 +1299,7 @@ private fun PlayerOverflowMenu(
                 ),
             )
         }
+        deviceAudioOption?.let(::add)
         onAmbientSound?.let {
             val overlay = currentPlayer.queueInfo?.overlay
             add(
@@ -1236,14 +1333,18 @@ private fun PlayerOverflowMenu(
             add(waveformMenuOption())
         }
     }
-    val playerActions = powerOption + queueOptions + queueDjOptions + displayOptions
+    val playerActions = powerOption + sourceOptions + queueOptions + queueDjOptions + displayOptions
 
-    // Track actions (bottom group): add-to-playlist + navigation (go to artist/album).
-    val navigationOptions =
-        (currentPlayer.queueInfo?.currentItem?.track as? AppMediaItem)?.navigationOptions(
-            navigateToItem,
+    // Track actions (bottom group): add-to-playlist, play link + navigation (go to artist/album).
+    val currentMedia = currentPlayer.queueInfo?.currentItem?.track as? AppMediaItem
+    val navigationOptions = currentMedia?.navigationOptions(navigateToItem) ?: emptyList()
+    // The link names this player; the built-in one as `local`, because its id differs per install.
+    val copyPlayLink = currentMedia?.takeIf { it.isPlayable }?.mediaUri?.let { uri ->
+        copyPlayLinkMenuOption(
+            mediaUri = uri,
+            player = if (currentPlayer.isLocal) DeepLinkBus.LOCAL_PLAYER else currentPlayer.playerId,
         )
-            ?: emptyList()
+    }
     val trackActions = buildList {
         currentTrack?.takeIf { onAddToPlaylist != null }?.let { track ->
             add(
@@ -1254,6 +1355,7 @@ private fun PlayerOverflowMenu(
                 ),
             )
         }
+        copyPlayLink?.let(::add)
         addAll(navigationOptions)
     }
 
@@ -1292,11 +1394,13 @@ private fun CollapsedPlayerPage(
     // Server preference gate for chapter-based Next enablement and the chapter subtitle.
     chapterProgressEnabled: Boolean = true,
     livePositionFlow: Flow<Double>? = null,
+    playsDeviceAudio: Boolean = false,
 ) {
     val verticalBarArea = LocalDeviceChrome.current.verticalBarArea
     CompactPlayerItem(
         modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
         item = player,
+        artworkIcon = DeviceAudioIcon.takeIf { playsDeviceAudio },
         colors = colors,
         playerAction = playerAction,
         // The vertical bar already carries the player selection.

@@ -160,7 +160,7 @@ internal fun ItemDescriptionReader(
                         modifier = Modifier.padding(bottom = 16.dp),
                     )
                     Text(
-                        text = description.text,
+                        text = description.text.text,
                         style = MaterialTheme.typography.bodyLarge.copy(fontSize = 20.sp, lineHeight = 32.sp),
                         modifier = Modifier
                             .fillMaxWidth()

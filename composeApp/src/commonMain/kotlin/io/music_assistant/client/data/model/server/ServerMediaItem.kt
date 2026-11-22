@@ -84,8 +84,11 @@ data class ServerMediaItem(
     companion object {
         const val LIBRARY_PROVIDER = "library"
 
-        /** The provider of a discography release that is on no music provider (server 2.11). */
-        const val MUSICBRAINZ_PROVIDER = "musicbrainz"
+        /**
+         * The provider of an item that the server knows only by an external id, such as a
+         * MusicBrainz id (server 2.11). Its `item_id` is `<id type>:<id>`.
+         */
+        const val EXTERNAL_PROVIDER = "external"
     }
 }
 
@@ -159,6 +162,7 @@ data class ProviderMapping(
     @SerialName("provider_domain") val providerDomain: String,
     @SerialName("provider_instance") val providerInstance: String,
     @SerialName("available") val available: Boolean = true,
+    @SerialName("in_library") val inLibrary: Boolean? = null,
 //    @SerialName("audio_format") val audioFormat: AudioFormat? = null,
 //    @SerialName("url") val url: String? = null,
 //    @SerialName("details") val details: String?

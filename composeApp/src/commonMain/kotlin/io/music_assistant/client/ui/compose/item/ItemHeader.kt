@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material3.CircularProgressIndicator
@@ -96,6 +97,7 @@ import io.music_assistant.client.ui.compose.common.OverflowMenuButton
 import io.music_assistant.client.ui.compose.common.OverflowMenuOption
 import io.music_assistant.client.ui.compose.common.PlayerColors
 import io.music_assistant.client.ui.compose.common.RemoveFromLibraryConfirmationDialog
+import io.music_assistant.client.ui.compose.common.copyPlayLinkMenuOption
 import io.music_assistant.client.ui.compose.common.dynamicColorsMenuOption
 import io.music_assistant.client.ui.compose.common.items.AddToPlaylistDialog
 import io.music_assistant.client.ui.compose.common.items.Badges
@@ -120,6 +122,7 @@ import io.music_assistant.client.ui.inactive
 import io.music_assistant.client.ui.utils.WindowClass
 import io.music_assistant.client.ui.utils.fadingEdges
 import musicassistantclient.composeapp.generated.resources.Res
+import musicassistantclient.composeapp.generated.resources.action_export_playlist
 import musicassistantclient.composeapp.generated.resources.action_find_on_music_services
 import musicassistantclient.composeapp.generated.resources.action_go_to_artist
 import musicassistantclient.composeapp.generated.resources.action_go_to_podcast
@@ -249,7 +252,7 @@ fun ItemHeader(
                     description = it,
                     onOpen = onOpenDescription,
                     modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
-                    moreColor = colors.controlTint,
+                    accentColor = colors.controlTint,
                 )
             }
         }
@@ -352,6 +355,7 @@ internal fun ItemActions(
     refreshingItem: Boolean = false,
     onRefreshItem: () -> Unit = {},
     onSetDefaultVersion: (() -> Unit)? = null,
+    onExportPlaylist: ((chooserTitle: String) -> Unit)? = null,
     query: String?,
     onQueryChanged: ((String?) -> Unit)?,
     // The fill of the buttons when they sit next to the play button, whose look they share.
@@ -417,6 +421,7 @@ internal fun ItemActions(
             refreshingItem = refreshingItem,
             onRefreshItem = onRefreshItem,
             onSetDefaultVersion = onSetDefaultVersion,
+            onExportPlaylist = onExportPlaylist,
             onRemovedFromLibrary = onBack,
             fill = fill,
         )
@@ -471,6 +476,7 @@ private fun ItemOverflow(
     refreshingItem: Boolean,
     onRefreshItem: () -> Unit,
     onSetDefaultVersion: (() -> Unit)?,
+    onExportPlaylist: ((chooserTitle: String) -> Unit)?,
     // The page shows the removed item, so it closes with the removal, like the web app.
     onRemovedFromLibrary: () -> Unit,
     fill: Color?,
@@ -529,6 +535,19 @@ private fun ItemOverflow(
         },
     )
 
+    val exportTitle = stringResource(Res.string.action_export_playlist)
+    val export = listOfNotNull(
+        onExportPlaylist?.let { exportPlaylist ->
+            OverflowMenuOption(
+                title = exportTitle,
+                icon = Icons.Default.Share,
+                onClick = { exportPlaylist(exportTitle) },
+            )
+        },
+    )
+
+    val copyPlayLink = listOfNotNull(item.mediaUri?.takeIf { item.isPlayable }?.let { copyPlayLinkMenuOption(it) })
+
     val canonical = resolveDetailOverflowActions(
         item = item,
         canEditLibrary = LocalGrantedScopes.current.canEditLibrary,
@@ -551,7 +570,7 @@ private fun ItemOverflow(
     val albumSeries = albumSeriesMenuOptions(item)
     OverflowMenuButton(
         options = canonical + item.navigationOptions(navigateToItem, containerItem = item) + similarArtists +
-            lyrics + defaultVersion + albumSeries + refresh + dynamicColorsMenuOption(),
+            lyrics + defaultVersion + albumSeries + refresh + export + copyPlayLink + dynamicColorsMenuOption(),
     ) { onClick ->
         ItemActionButton(onClick = onClick, fill = fill) {
             Icon(

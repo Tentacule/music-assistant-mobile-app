@@ -12,7 +12,9 @@ import io.music_assistant.client.data.model.client.RepeatMode
 import io.music_assistant.client.data.model.client.items.MarkableItem
 import io.music_assistant.client.data.model.server.DspConfig
 import io.music_assistant.client.data.model.server.ListSort
+import io.music_assistant.client.data.model.server.PlaylistMatchPolicy
 import io.music_assistant.client.data.model.server.ServerMediaItem
+import io.music_assistant.client.data.model.server.SleepTimerMode
 import io.music_assistant.client.data.model.server.SortWire
 import io.music_assistant.client.utils.myJson
 import kotlinx.serialization.SerialName
@@ -73,6 +75,18 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
             },
         )
 
+        /** [source] is a source of the player, or the id of a queue to make the queue the source again. */
+        fun selectSource(
+            playerId: String,
+            source: String,
+        ) = Request(
+            command = APICommands.playersCmd("select_source"),
+            args = buildJsonObject {
+                put("player_id", JsonPrimitive(playerId))
+                put("source", JsonPrimitive(source))
+            },
+        )
+
         fun setPower(
             playerId: String,
             powered: Boolean,
@@ -92,6 +106,18 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
             args = buildJsonObject {
                 put("player_id", JsonPrimitive(playerId))
                 put("seconds", JsonPrimitive(seconds))
+            },
+        )
+
+        /** Stops [playerId] at the end of the item or chapter that its queue plays (schema 105). */
+        fun setSleepTimer(
+            playerId: String,
+            mode: SleepTimerMode,
+        ) = Request(
+            command = APICommands.PLAYERS_SLEEP_TIMER_SET,
+            args = buildJsonObject {
+                put("player_id", JsonPrimitive(playerId))
+                put("mode", myJson.encodeToJsonElement(SleepTimerMode.serializer(), mode))
             },
         )
 
@@ -481,6 +507,33 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
                 )
             },
         )
+
+        /** The M3U8 text of a library playlist. */
+        fun export(dbPlaylistId: String) = Request(
+            command = APICommands.MUSIC_PLAYLISTS_EXPORT_PLAYLIST,
+            args = buildJsonObject {
+                put("db_playlist_id", JsonPrimitive(dbPlaylistId))
+            },
+        )
+
+        /**
+         * Creates a library playlist from [m3uData] and matches its tracks, like the web frontend.
+         * A null [matchProviders] searches every music source. Send [matchPolicy] only to a server
+         * that has it ([supportsPlaylistMatchPolicy]).
+         */
+        fun import(
+            m3uData: String,
+            matchProviders: List<String>?,
+            matchPolicy: PlaylistMatchPolicy?,
+        ) = Request(
+            command = APICommands.MUSIC_PLAYLISTS_IMPORT_PLAYLIST,
+            args = buildJsonObject {
+                put("m3u_data", JsonPrimitive(m3uData))
+                put("library_matching", JsonPrimitive(true))
+                matchProviders?.let { put("match_providers", JsonArray(it.map(::JsonPrimitive))) }
+                matchPolicy?.let { put("match_policy", JsonPrimitive(it.serverValue)) }
+            },
+        )
     }
 
     data object Podcast {
@@ -836,7 +889,7 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
 
         /**
          * The discography of a library artist as MusicBrainz knows it (server 2.11): the library
-         * albums, and a `musicbrainz` album for each release outside the library.
+         * albums, and an external album for each release outside the library.
          */
         fun getDiscography(libraryItemId: String) = Library.subItems(
             APICommands.MUSIC_ARTISTS_DISCOGRAPHY,
@@ -1198,7 +1251,7 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
             },
         )
 
-        /** Any item by type and provider. Resolves a `musicbrainz` release to an album (server 2.11). */
+        /** Any item by type and provider. Answers the item that an external item was found as (server 2.11). */
         fun item(mediaType: MediaType, itemId: String, providerInstanceIdOrDomain: String) = Request(
             command = APICommands.MUSIC_ITEM,
             args = buildJsonObject {
@@ -1210,6 +1263,14 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
 
         fun itemByUri(uri: String) = Request(
             command = APICommands.MUSIC_ITEM_BY_URI,
+            args = buildJsonObject {
+                put("uri", JsonPrimitive(uri))
+            },
+        )
+
+        /** True if the uri names an item that the server can find. The answer is never an error. */
+        fun verifyItemUri(uri: String) = Request(
+            command = APICommands.MUSIC_VERIFY_ITEM_URI,
             args = buildJsonObject {
                 put("uri", JsonPrimitive(uri))
             },

@@ -18,7 +18,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -118,6 +120,7 @@ import io.music_assistant.client.ui.compose.search.GlobalSearchRequest
 import io.music_assistant.client.ui.compose.search.SearchScreen
 import io.music_assistant.client.ui.compose.search.SearchScreenState
 import io.music_assistant.client.ui.compose.search.SearchViewModel
+import io.music_assistant.client.ui.utils.WindowClass
 import io.music_assistant.client.utils.DataConnectionState
 import io.music_assistant.client.utils.SessionState
 import kotlinx.coroutines.delay
@@ -128,6 +131,8 @@ import kotlinx.serialization.modules.polymorphic
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.app_name
 import musicassistantclient.composeapp.generated.resources.cd_more
+import musicassistantclient.composeapp.generated.resources.deep_link_no_player_selected
+import musicassistantclient.composeapp.generated.resources.deep_link_player_not_found
 import musicassistantclient.composeapp.generated.resources.media_action_next
 import musicassistantclient.composeapp.generated.resources.nav_discover
 import musicassistantclient.composeapp.generated.resources.nav_explore
@@ -224,6 +229,9 @@ fun MainNavigationRoot(
     // instance that stays on screen applies and clears it.
     val connectionState by homeScreenViewModel.connectionState.collectAsStateWithLifecycle()
     val pendingDeepLink by deepLinkBus.pending.collectAsStateWithLifecycle()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    // The wide layout shows the sidebar as a rail and has no drawer to open.
+    val isWide by rememberUpdatedState(WindowClass.isWide())
     LaunchedEffect(pendingDeepLink, connectionState) {
         val dest = pendingDeepLink ?: return@LaunchedEffect
         val authenticated = (connectionState as? SessionState.Connected)
@@ -238,8 +246,13 @@ fun MainNavigationRoot(
             is DeepLinkDestination.Library -> {
                 multiBackStack.currentBackStack = 0
                 multiBackStack.resetCurrentBackStack()
-                // /library/<category> → push the category list onto the Library tab.
+                // /library/<category> → push the category list; bare /library → show the sidebar,
+                // which holds the library categories.
                 dest.mediaType?.let { multiBackStack.add(MainNav.LibraryList(it)) }
+                    ?: run {
+                        playerExpanded = false
+                        if (!isWide) drawerState.open()
+                    }
             }
 
             DeepLinkDestination.Search -> {
@@ -256,6 +269,9 @@ fun MainNavigationRoot(
                 playerExpanded = true
                 dest.playerIdOrName?.let(homeScreenViewModel::selectPlayerByIdOrName)
             }
+
+            // Plays without expanding: the link is often fired from automation, not by a viewer.
+            is DeepLinkDestination.Play -> homeScreenViewModel.playDeepLink(dest)
         }
         deepLinkBus.consume(dest)
     }
@@ -280,6 +296,15 @@ fun MainNavigationRoot(
                     toastState.showToast(currentHint, ToastDuration.SHORT)
                 }
             }
+        }
+    }
+
+    LaunchedEffect(homeScreenViewModel) {
+        homeScreenViewModel.deepLinkPlayFailures.collect { link ->
+            val text = link.playerIdOrName
+                ?.let { getString(Res.string.deep_link_player_not_found, it) }
+                ?: getString(Res.string.deep_link_no_player_selected)
+            toastState.showToast(text, ToastDuration.LONG)
         }
     }
 
@@ -427,7 +452,7 @@ fun MainNavigationRoot(
                     label = stringResource(main.button.label),
                 ),
                 PlaybackItem(
-                    enabled = transport.playerEnabled && transport.buttonsEnabled && transport.skipForwardEnabled,
+                    enabled = transport.playerEnabled && transport.skipForwardEnabled,
                     onClick = { homeScreenViewModel.playerAction(player, PlayerAction.Next) },
                     icon = SkipForwardIcon,
                     label = stringResource(Res.string.media_action_next),
@@ -442,6 +467,7 @@ fun MainNavigationRoot(
             trailingItem = playSelectionItem.takeUnless { playerExpanded },
             playbackItems = if (playerExpanded) emptyList() else playbackItems,
             showNavigation = !playerExpanded,
+            drawerState = drawerState,
             menuLabel = stringResource(Res.string.nav_menu),
             moreLabel = stringResource(Res.string.cd_more),
             onEdited = libraryCategoriesViewModel::onSidebarEdited,
@@ -919,9 +945,6 @@ private sealed interface MainNav : NavKey {
     data object Landing : MainNav
 
     @Serializable
-    data object Library : MainNav
-
-    @Serializable
     data class LibraryList(val mediaType: MediaType) : MainNav
 
     /** Stations of the optional `ai_radio` plugin. Not a media type, hence its own route. */
@@ -976,7 +999,6 @@ private fun rememberMainNavBackStack(bottom: MainNav) = rememberNavBackStack(
             serializersModule = SerializersModule {
                 polymorphic(NavKey::class) {
                     subclass(MainNav.Landing::class, MainNav.Landing.serializer())
-                    subclass(MainNav.Library::class, MainNav.Library.serializer())
                     subclass(MainNav.LibraryList::class, MainNav.LibraryList.serializer())
                     subclass(MainNav.AiRadio::class, MainNav.AiRadio.serializer())
                     subclass(MainNav.Series::class, MainNav.Series.serializer())

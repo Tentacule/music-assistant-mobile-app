@@ -235,6 +235,7 @@ fun ItemDetailsScreen(
             refreshAction = refreshAction,
             onRefreshItem = itemDetailsViewModel::refreshItem,
             onSetDefaultVersion = itemDetailsViewModel::setAlbumGroupDefault,
+            onExportPlaylist = itemDetailsViewModel::exportPlaylist,
             providerDetails = providerViewModel::getProviderDetails,
         )
     }
@@ -272,6 +273,7 @@ fun ItemDetails(
     refreshAction: RefreshItemAction? = null,
     onRefreshItem: () -> Unit = {},
     onSetDefaultVersion: () -> Unit = {},
+    onExportPlaylist: (chooserTitle: String) -> Unit = {},
     providerDetails: (String) -> ProviderDetails? = { null },
 ) {
     val playlistActions = object : PlaylistActions {
@@ -379,6 +381,7 @@ fun ItemDetails(
                         refreshAction = refreshAction,
                         onRefreshItem = onRefreshItem,
                         onSetDefaultVersion = onSetDefaultVersion,
+                        onExportPlaylist = onExportPlaylist,
                         providerDetails = providerDetails,
                     )
                 }
@@ -434,6 +437,7 @@ private fun ItemContent(
     refreshAction: RefreshItemAction?,
     onRefreshItem: () -> Unit,
     onSetDefaultVersion: () -> Unit,
+    onExportPlaylist: (chooserTitle: String) -> Unit,
     providerDetails: (String) -> ProviderDetails?,
 ) {
     // Tabs, the loading gate, and the selected tab are all derived in ItemDetailsViewModel.State.
@@ -499,6 +503,8 @@ private fun ItemContent(
             refreshingItem = state.refreshingItem,
             onRefreshItem = onRefreshItem,
             onSetDefaultVersion = onSetDefaultVersion.takeIf { state.albumGroupInfo?.canSetDefault == true },
+            // The server exports a library playlist only.
+            onExportPlaylist = onExportPlaylist.takeIf { item is Playlist && item.isLibraryItem },
             query = query,
             onQueryChanged = onQueryChanged,
             // Next to the play button in the hero. The search bar replaces the hero.

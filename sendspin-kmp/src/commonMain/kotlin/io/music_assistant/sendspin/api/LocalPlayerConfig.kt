@@ -6,9 +6,9 @@ import kotlinx.coroutines.channels.ReceiveChannel
  * Everything the player needs from the app. Supplied as `StateFlow<LocalPlayerConfig?>`;
  * `null` disables the player and is the only "stop".
  *
- * A change to [endpoint], [deviceName], [codecPreference], [bitDepth], or [bufferSeconds]
- * restarts the connection. The audio pipeline is untouched. [userDelayMs] and [minBufferMs]
- * apply live.
+ * A change to [endpoint], [deviceName], [codecPreference], [bitDepth], [bufferSeconds], or
+ * [source] restarts the connection. The audio pipeline is untouched. [userDelayMs] and
+ * [minBufferMs] apply live.
  */
 public data class LocalPlayerConfig(
     val endpoint: Endpoint,
@@ -31,6 +31,8 @@ public data class LocalPlayerConfig(
      * grows past it within the first second. The server clamps it to 0..30 000.
      */
     val minBufferMs: Int = 1_000,
+    /** Offers the `source@v1` role next to the player role. Only [WireVersion.SPEC_1_0] has it. */
+    val source: SourceConfig? = null,
 )
 
 public sealed interface Endpoint {

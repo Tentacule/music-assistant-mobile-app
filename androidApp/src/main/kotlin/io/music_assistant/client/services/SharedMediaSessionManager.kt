@@ -31,7 +31,6 @@ import io.music_assistant.client.data.model.client.MediaType
 import io.music_assistant.client.data.model.client.PlayerData
 import io.music_assistant.client.data.model.client.RepeatMode
 import io.music_assistant.client.data.model.client.ResolvedChapter
-import io.music_assistant.client.data.model.client.chapterSeekSeconds
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.EpisodeNumberFormat
 import io.music_assistant.client.data.model.client.items.LongFormSeekDefaults
@@ -41,7 +40,6 @@ import io.music_assistant.client.data.model.client.presentationChapter
 import io.music_assistant.client.data.model.client.toAbsoluteSeekSeconds
 import io.music_assistant.client.data.withPresentationChapter
 import io.music_assistant.client.ui.compose.common.action.PlayerAction
-import io.music_assistant.client.ui.compose.common.action.QueueAction
 import io.music_assistant.client.ui.compose.home.QueueDisplayRow
 import io.music_assistant.client.ui.compose.home.buildDisplayRows
 import io.music_assistant.client.utils.formatDuration
@@ -527,18 +525,7 @@ class SharedMediaSessionManager(
                 val row = playerData.queueItems.orEmpty()
                     .buildDisplayRows(playerData.queueInfo?.currentItem?.id)
                     .find { it.sessionId == id } ?: return
-                when (row) {
-                    is QueueDisplayRow.QueueItem -> dataSource.queueAction(
-                        QueueAction.PlayQueueItem(
-                            playerData.queueInfo?.id ?: playerData.player.id,
-                            row.item.id,
-                        ),
-                    )
-
-                    // Same as the in-app chapter row: seek within the current book.
-                    is QueueDisplayRow.ChapterItem ->
-                        act(PlayerAction.SeekTo(chapterSeekSeconds(row.chapter.start)))
-                }
+                dataSource.selectQueueRow(playerData, row)
             }
 
             override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
@@ -666,6 +653,10 @@ class SharedMediaSessionManager(
         multiPlayer: Boolean = false,
     ) {
         val session = mediaSession ?: return
+        if (!data.hasNowPlaying) {
+            writeIdleToSession(session)
+            return
+        }
         val state = if (data.isPlaying) {
             PlaybackStateCompat.STATE_PLAYING
         } else {
@@ -730,10 +721,15 @@ class SharedMediaSessionManager(
     @Synchronized
     private fun writeBlockToSession() {
         val session = mediaSession ?: return
-        session.setPlaybackState(idlePlaybackState())
-        session.setMetadata(MediaMetadataCompat.Builder().build())
+        writeIdleToSession(session)
         session.setQueue(emptyList())
         session.isActive = false
+    }
+
+    // Stays active: voice "play X" and the car browse tree still route through the session.
+    private fun writeIdleToSession(session: MediaSessionCompat) {
+        session.setPlaybackState(idlePlaybackState())
+        session.setMetadata(MediaMetadataCompat.Builder().build())
     }
 
     /** Reactivate the session and restore the last known playback data. */

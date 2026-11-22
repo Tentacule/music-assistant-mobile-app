@@ -9,6 +9,8 @@ import io.music_assistant.client.data.model.client.Player
 import io.music_assistant.client.data.model.client.QueueInfo
 import io.music_assistant.client.data.model.client.RepeatMode
 import io.music_assistant.client.data.model.server.StubServiceClient
+import io.music_assistant.client.data.share.DeviceAudioSource
+import io.music_assistant.client.data.share.UnsupportedDeviceAudioShare
 import io.music_assistant.client.settings.SettingsRepository
 import io.music_assistant.client.ui.compose.common.action.PlayerAction
 import io.music_assistant.client.utils.SessionState
@@ -64,6 +66,7 @@ class LocalPlayerAdapterTest {
             errorBus = ErrorMessageBus(),
             endpoints = LocalPlayerEndpoints(client, settings, scope),
             playerFactory = { _, _, _ -> player },
+            deviceAudioSource = DeviceAudioSource(UnsupportedDeviceAudioShare(), MutableStateFlow(null)),
         )
     }
 
@@ -98,6 +101,15 @@ class LocalPlayerAdapterTest {
         delay(SETTLE_MS)
 
         assertTrue(client.sent.tryReceive().isFailure)
+    }
+
+    @Test
+    fun anAppForegroundAsksThePlayerForAConnectionCheck() = runBlocking<Unit> {
+        withTimeoutOrNull(TIMEOUT_MS) { client.foreground.subscriptionCount.first { it > 0 } }
+            ?: fail("the adapter does not collect the foreground events")
+        client.foreground.emit(Unit)
+
+        assertEquals(1, await { player.connectionChecks.takeIf { it > 0 } })
     }
 
     @Test
@@ -333,6 +345,12 @@ class LocalPlayerAdapterTest {
             this.held.value = held
         }
 
+        var connectionChecks = 0
+
+        override fun checkConnection() {
+            connectionChecks++
+        }
+
         fun connect() {
             state.value = PlayerState.Connected(PLAYER_ID, "server", ClockQuality.Good, AudioStatus.IDLE)
         }
@@ -350,6 +368,8 @@ class LocalPlayerAdapterTest {
         override val isReadyForCommands = MutableStateFlow(true)
         val sent = Channel<Request>(Channel.UNLIMITED)
         val recoveries = MutableStateFlow(0)
+        val foreground = MutableSharedFlow<Unit>()
+        override val foregroundEvents: Flow<Unit> = foreground
 
         override suspend fun sendRequest(request: Request): Result<Answer> {
             sent.send(request)

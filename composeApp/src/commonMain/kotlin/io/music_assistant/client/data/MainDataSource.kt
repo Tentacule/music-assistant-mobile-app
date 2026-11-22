@@ -19,6 +19,7 @@ import io.music_assistant.client.data.model.client.Queue
 import io.music_assistant.client.data.model.client.QueueInfo
 import io.music_assistant.client.data.model.client.SongTiming
 import io.music_assistant.client.data.model.client.byId
+import io.music_assistant.client.data.model.client.chapterSeekSeconds
 import io.music_assistant.client.data.model.client.isBefore
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.LongFormSeekDefaults
@@ -36,6 +37,7 @@ import io.music_assistant.client.data.model.server.RefreshItemAccess
 import io.music_assistant.client.data.model.server.ServerPlayer
 import io.music_assistant.client.data.model.server.ServerQueue
 import io.music_assistant.client.data.model.server.ServerQueueItem
+import io.music_assistant.client.data.model.server.SleepTimerMode
 import io.music_assistant.client.data.model.server.events.MediaItemDeletedEvent
 import io.music_assistant.client.data.model.server.events.MediaItemPlayedEvent
 import io.music_assistant.client.data.model.server.events.PlayerAddedEvent
@@ -49,6 +51,7 @@ import io.music_assistant.client.data.model.server.playMediaSupport
 import io.music_assistant.client.data.model.server.refreshItemAccess
 import io.music_assistant.client.data.model.server.supportsAiRadio
 import io.music_assistant.client.data.model.server.supportsDislike
+import io.music_assistant.client.data.model.server.supportsExternalItems
 import io.music_assistant.client.data.model.server.supportsPlaylistAccess
 import io.music_assistant.client.data.model.server.supportsSearchSources
 import io.music_assistant.client.data.play.PlayDispatcher
@@ -63,6 +66,7 @@ import io.music_assistant.client.ui.compose.common.DataState
 import io.music_assistant.client.ui.compose.common.StaleReason
 import io.music_assistant.client.ui.compose.common.action.PlayerAction
 import io.music_assistant.client.ui.compose.common.action.QueueAction
+import io.music_assistant.client.ui.compose.home.QueueDisplayRow
 import io.music_assistant.client.utils.AuthProcessState
 import io.music_assistant.client.utils.DataConnectionState
 import io.music_assistant.client.utils.HasConnectionData
@@ -121,6 +125,17 @@ internal fun radioSongTimings(
             .firstNotNullOfOrNull { player ->
                 player.currentMedia?.takeIf { it.queueItemId == queue.currentItem?.id }?.songTiming
             }
+    }
+
+/**
+ * Where each player is in the media of its external source, or null; see
+ * [PlayerPositionTracker.setSource]. A queue has its own position.
+ */
+internal fun externalSourceTimings(players: List<Player>): Map<String, Pair<SongTiming, Boolean>?> =
+    players.associate { player ->
+        player.sourcePositionKey to player.currentMedia?.timing
+            ?.takeIf { player.externalSource != null }
+            ?.let { it to player.isPlaying }
     }
 
 /** Preserve newer event/optimistic state when a delayed full snapshot arrives. */
@@ -242,6 +257,12 @@ class MainDataSource(
             .map { supportsPlaylistAccess((it as? HasConnectionData)?.serverInfo?.schemaVersion) }
             .stateIn(this, SharingStarted.Eagerly, false)
 
+    /** Whether the server looks up an external item ([supportsExternalItems]). False while no session is up. */
+    override val externalItemsSupported: StateFlow<Boolean> =
+        apiClient.sessionState
+            .map { supportsExternalItems((it as? HasConnectionData)?.serverInfo?.schemaVersion) }
+            .stateIn(this, SharingStarted.Eagerly, false)
+
     /** Whether `music/search` takes `providers` ([supportsSearchSources]). False while no session is up. */
     val searchSourcesSupported: StateFlow<Boolean> =
         apiClient.sessionState
@@ -312,6 +333,37 @@ class MainDataSource(
             .map(::buildNowPlayingModes)
             .distinctUntilChanged()
             .stateIn(this, SharingStarted.Eagerly, null)
+
+    /** The like button of the local current item for the system media UI (CarPlay). */
+    val nowPlayingLike: StateFlow<NowPlayingLike> =
+        combine(localPlayer, grantedScopes, ::nowPlayingLikeOf)
+            .distinctUntilChanged()
+            .stateIn(this, SharingStarted.Eagerly, NowPlayingLike.UNAVAILABLE)
+
+    private fun nowPlayingLikeOf(data: PlayerData?, scopes: GrantedScopes): NowPlayingLike =
+        buildNowPlayingLike(
+            playerData = data,
+            canEditLibrary = scopes.canEditLibrary,
+            canFavoriteOnAir = data?.let(::canFavoriteCurrentlyPlaying) == true,
+        )
+
+    /**
+     * A tap on the like button of [nowPlayingLike]. Reads the state again from the
+     * current local player, so the action always matches the item that plays now.
+     */
+    fun toggleNowPlayingLike() {
+        val data = localPlayer.value ?: return
+        when (nowPlayingLikeOf(data, grantedScopes.value)) {
+            NowPlayingLike.LIKED, NowPlayingLike.NOT_LIKED ->
+                (data.queueInfo?.currentItem?.track as? AppMediaItem)?.let(::toggleFavorite)
+
+            NowPlayingLike.ON_AIR -> launch {
+                favoriteCurrentlyPlaying(data).onFailure { log.w(it) { "On-air favorite failed" } }
+            }
+
+            NowPlayingLike.UNAVAILABLE -> Unit
+        }
+    }
 
     /**
      * The players the pager shows. An unreachable player is only listed dimmed: its stale queue
@@ -445,8 +497,8 @@ class MainDataSource(
                 .mapNotNull { (it as? DataState.Data)?.data }
                 .collect { list ->
                     list.forEach { pd ->
-                        pd.queueInfo?.id?.let { queueId ->
-                            positionTracker.setPlaying(queueId, pd.player.isPlaying)
+                        pd.positionKey?.let { key ->
+                            positionTracker.setPlaying(key, pd.player.isPlaying)
                         }
                     }
                 }
@@ -467,6 +519,9 @@ class MainDataSource(
                     // Before the players publish, so every reader of a new song also reads its position.
                     input.players.dataOrNull?.let { radioSongTimings(it, input.queues) }
                         ?.forEach { (queueId, timing) -> positionTracker.setSong(queueId, timing) }
+                    input.players.dataOrNull?.let(::externalSourceTimings)?.forEach { (key, report) ->
+                        positionTracker.setSource(key, report?.first, isPlaying = report?.second == true)
+                    }
                     _playersData.update { oldValues ->
                         fun build(serverPlayers: List<Player>) = DataState.Data(
                             buildPlayerDataList(
@@ -508,8 +563,10 @@ class MainDataSource(
 
                                     when (currentState.reason) {
                                         StaleReason.RECONNECTING -> {
-                                            // Brief disconnection — data is still fresh. Transition
-                                            // stale → Data without re-fetching to avoid a UI blink.
+                                            // Brief disconnection: show the cached data at once, so
+                                            // the UI does not blink, and re-fetch it, because the
+                                            // server does not replay the events of the gap (a track
+                                            // change, for example). The merge keeps newer event data.
                                             // This branch only runs when dataConnectionState is
                                             // already Authenticated; if a reconnect requires re-auth,
                                             // the else branch below preserves Stale data until
@@ -518,10 +575,7 @@ class MainDataSource(
                                             _serverPlayers.update {
                                                 DataState.Data(currentState.data)
                                             }
-
-                                            // selectedPlayerIndex doesn't re-emit on stale-recovery
-                                            // (same value before/after), so refresh manually.
-                                            refreshSelectedPlayerQueueItems()
+                                            updatePlayersAndQueues()
 
                                             // Sendspin reinit: WebRTC sendspin auth is inherited
                                             // from the data channel itself, not JSON-RPC auth state,
@@ -1167,6 +1221,21 @@ class MainDataSource(
         launch { sendResolved(data, resolved) }
     }
 
+    /**
+     * A tap on a queue row of a car surface: a queue item plays, a chapter row seeks
+     * within the current book, like the in-app queue.
+     */
+    fun selectQueueRow(data: PlayerData, row: QueueDisplayRow) {
+        when (row) {
+            is QueueDisplayRow.QueueItem -> queueAction(
+                QueueAction.PlayQueueItem(data.queueInfo?.id ?: data.player.id, row.item.id),
+            )
+
+            is QueueDisplayRow.ChapterItem ->
+                playerAction(data, PlayerAction.SeekTo(chapterSeekSeconds(row.chapter.start)))
+        }
+    }
+
     override val isReadyForCommands: StateFlow<Boolean>
         get() = apiClient.isReadyForCommands
 
@@ -1196,6 +1265,14 @@ class MainDataSource(
         launch {
             apiClient.sendRequest(Request.Player.setSleepTimer(playerId, seconds))
                 .onFailure { log.e(it) { "Failed to set sleep timer for $playerId" } }
+        }
+    }
+
+    /** Stops [playerId] at the end of the item or chapter that plays now. See [setSleepTimer]. */
+    fun setSleepTimer(playerId: String, mode: SleepTimerMode) {
+        launch {
+            apiClient.sendRequest(Request.Player.setSleepTimer(playerId, mode))
+                .onFailure { log.e(it) { "Failed to set sleep timer $mode for $playerId" } }
         }
     }
 
@@ -1907,7 +1984,10 @@ class MainDataSource(
             }
             // Preserve loaded queue items from previous state
             return (listOfNotNull(local) + remote).map { fresh ->
-                oldPlayers.firstOrNull { it.player.id == fresh.player.id }?.updateFrom(fresh)
+                // An external source replaces the queue: do not keep the queue of before it.
+                oldPlayers.firstOrNull { it.player.id == fresh.player.id }
+                    ?.takeIf { fresh.player.externalSource == null }
+                    ?.updateFrom(fresh)
                     ?: fresh
             }
         }
