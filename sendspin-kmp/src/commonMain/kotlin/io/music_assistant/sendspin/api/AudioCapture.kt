@@ -56,8 +56,26 @@ public enum class SourceStatus {
     /** The server activated the connection without the source role, on a paired session. */
     Refused,
 
+    /**
+     * The server activated the connection on an unpaired session. Such a session never gets the
+     * source role: the device must be paired with the server first.
+     */
+    Unpaired,
+
     /** The server accepted the source. It streams when the server asks. */
     Ready,
 
     Streaming,
+}
+
+/**
+ * Whether the input has audio, as the source last reported it to the server in the `signal`
+ * field of its `client/state`, under both dialects. On [Absent] the server may stop the source,
+ * and start it again on [Present]. Every connection starts [Present].
+ */
+public enum class SourceSignal {
+    Present,
+
+    /** The input stayed silent for about 5 seconds of a stream. */
+    Absent,
 }

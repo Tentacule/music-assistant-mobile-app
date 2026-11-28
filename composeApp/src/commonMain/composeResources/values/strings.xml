@@ -259,7 +259,9 @@
   <string name="device_audio_end_refused">The server did not accept this device as an audio input. Update the Music Assistant server.</string>
   <string name="device_audio_end_revoked">The system stopped the audio capture.</string>
   <string name="device_audio_end_server_stopped">The server stopped the device audio.</string>
+  <string name="device_audio_end_silence">Stopped sharing: no audio for a minute.</string>
   <string name="device_audio_end_timeout">The device audio did not start. Try again.</string>
+  <string name="device_audio_end_unpaired">Pair this device with the server first. Only a paired device can share its audio. Pair it in the settings, then try again.</string>
   <string name="device_audio_intro_body">Music Assistant sends the audio that other apps play on this device to the player. Next, Android asks for the microphone permission and for a screen recording. The app uses only the audio. The player is about 2 seconds late, so video is not in sync. Some apps block the capture and give silence.</string>
   <string name="device_audio_intro_continue">Continue</string>
   <string name="device_audio_intro_muted">The media sound of this device is muted while the audio is shared, so you hear it only on the player. The sound comes back when the share stops. To hear the device too, press a volume key.</string>
@@ -560,6 +562,8 @@
   <string name="album_series_delete_message">Delete the series %1$s? Its albums stay in your library.</string>
   <string name="album_series_save_failed">Could not save the series</string>
   <string name="server_id_mismatch_error">Server ID was changed. Re-authentication required.</string>
+  <string name="server_too_old_dialog_message">This Music Assistant server is too old for this app, so some features do not work. Update the server to version 2.10 or newer.</string>
+  <string name="server_too_old_dialog_title">Server update needed</string>
   <string name="settings_about_description">Music Assistant is a free, open-source, self-hosted music server. Connect to your server below to browse your library and control playback throughout your home.</string>
   <string name="settings_about_learn_more">Learn more at music-assistant.io →</string>
   <string name="settings_accent_color">Accent color</string>
@@ -623,6 +627,7 @@
   <string name="settings_history_direct">Direct</string>
   <string name="settings_history_webrtc">WebRTC (Remote Access)</string>
   <string name="settings_host">Host</string>
+  <string name="settings_local_network_onboarding_body_ios">When you connect to your server for the first time, iOS will ask for permission to access your local network. Tap Allow — without it the app cannot find or reach your server.</string>
   <string name="settings_local_network_onboarding_title_ios">Local network access</string>
   <string name="settings_local_network_prompt_ios">iOS asks for permission to use your local network. Tap Allow, because without it the app cannot find or reach your server.</string>
   <string name="settings_local_player">Sendspin Player</string>
@@ -655,7 +660,9 @@
   <string name="settings_server_host_invalid">Enter only the host name or the IP address, without a protocol, a port or a path.</string>
   <string name="settings_share_crash_logs">Share crash logs</string>
   <string name="settings_share_logs">Share logs</string>
+  <string name="settings_logs">Logs</string>
   <string name="settings_ssl_tls">SSL/TLS (wss://)</string>
+  <string name="settings_use_tls">Use TLS (wss://)</string>
   <string name="settings_use_tls_wss">Use secure connection (WSS/TLS)</string>
   <string name="settings_version_info">Version %1$s, Schema %2$s</string>
   <string name="settings_volume_keys_control_player">Volume buttons control the selected player</string>
@@ -708,6 +715,11 @@
   <string name="filter_album_series_all">Albums and series</string>
   <string name="filter_album_series_albums">Albums only</string>
   <string name="filter_album_series_series">Series only</string>
+  <string name="volume_keys_in_call">During a call, the volume buttons change the call volume.</string>
   <string name="volume_keys_no_volume_control">The volume of %1$s cannot be changed</string>
   <string name="volume_keys_player_off">%1$s is off</string>
+  <string name="volume_keys_setting_off">The volume buttons change the device volume. To control %1$s with them, turn on "%2$s" in Settings.</string>
+  <string name="action_share_item">Share</string>
+  <string name="share_link_failed">Could not create a share link</string>
+  <string name="share_music_assistant_link">Music Assistant</string>
 </resources>

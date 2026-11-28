@@ -36,6 +36,7 @@ import io.music_assistant.client.data.repository.ProviderRepository
 import io.music_assistant.client.data.repository.QueueOverlayRepository
 import io.music_assistant.client.data.repository.SendspinDelayRepository
 import io.music_assistant.client.data.repository.ServiceClientMediaItemRepository
+import io.music_assistant.client.data.repository.ShareRepository
 import io.music_assistant.client.data.repository.WaveformRepository
 import io.music_assistant.client.data.share.DeviceAudioRouter
 import io.music_assistant.client.data.share.DeviceAudioShare
@@ -248,6 +249,7 @@ fun sharedModule(
                 scope = scope,
             )
         }
+        single { ShareRepository(get()) }
         single<MediaItemRepository> { ServiceClientMediaItemRepository(get(), get()) }
         single {                            // Sole refresh_item sender; refreshes outlive the page
             ItemRefresher(
@@ -338,7 +340,7 @@ fun sharedModule(
         factory { params -> ItemListViewModel(params[0], get(), get()) }
         factory { DspSettingsViewModel(get()) }
         factory { QueueDjViewModel(get(), get<MainDataSource>().aiRadioQueueDjAvailable) }
-        factory { HomeScreenViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
+        factory { HomeScreenViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
         factory { SearchViewModel(get(), get(), get(), get(), get()) }
         factory { ProviderViewModel(get(), get()) }
     }

@@ -80,12 +80,15 @@ import io.music_assistant.client.data.model.client.items.Track
 import io.music_assistant.client.data.model.client.items.image
 import io.music_assistant.client.imageloader.rememberArtworkRequest
 import io.music_assistant.client.ui.compose.common.DataState
+import io.music_assistant.client.ui.compose.common.MenuItem
 import io.music_assistant.client.ui.compose.common.NoOverscroll
 import io.music_assistant.client.ui.compose.common.action.QueueAction
 import io.music_assistant.client.ui.compose.common.icons.PlayIcon
 import io.music_assistant.client.ui.compose.common.icons.TrackIcon
 import io.music_assistant.client.ui.compose.common.items.DISABLED_ITEM_ALPHA
 import io.music_assistant.client.ui.compose.common.items.localizedSubtitle
+import io.music_assistant.client.ui.compose.common.items.rememberShareLinkLauncher
+import io.music_assistant.client.ui.compose.common.items.shareLinkMenuOption
 import io.music_assistant.client.ui.compose.common.painters.rememberPlaceholderPainter
 import io.music_assistant.client.ui.contentColorByLuminance
 import io.music_assistant.client.utils.conditional
@@ -302,7 +305,8 @@ fun Queue(
                     // correct across consecutive drags.
                     var dragStartIndex by remember { mutableStateOf<Int?>(null) }
                     var dragEndIndex by remember { mutableStateOf<Int?>(null) }
-                    var menuItemId by remember { mutableStateOf<String?>(null) }
+                    var menuItemId by remember(queueData.info.id) { mutableStateOf<String?>(null) }
+                    val shareLink = rememberShareLinkLauncher()
                     val listState = rememberLazyListState()
 
                     // D-pad move mode (Android TV, [showMoveActions]): Up/Down move the item in the
@@ -494,6 +498,7 @@ fun Queue(
                                     val isCurrent = item.id == currentItemId
                                     val isPlayed = queueRow.queueIndex < currentItemIndex
                                     val isPlayable = item.isPlayable
+                                    val shareOption = shareLink?.let { shareLinkMenuOption(item.track as? Track, it) }
 
                                     ReorderableItem(
                                         state = reorderableLazyListState,
@@ -531,7 +536,7 @@ fun Queue(
                                                     )
                                                     .clip(shape = RoundedCornerShape(8.dp))
                                                     .conditional(
-                                                        condition = isPlayed,  // Treat unplayable like played items
+                                                        condition = isPlayed && shareOption == null,
                                                         ifTrue = {
                                                             clickable(isPlayable) {  // Only clickable if playable
                                                                 queueAction(
@@ -544,7 +549,7 @@ fun Queue(
                                                         ifFalse = {
                                                             combinedClickable(
                                                                 onClick = {
-                                                                    if (!isCurrent && isPlayable) {
+                                                                    if ((isPlayed || !isCurrent) && isPlayable) {
                                                                         queueAction(
                                                                             QueueAction.PlayQueueItem(
                                                                                 queueData.info.id,
@@ -652,90 +657,95 @@ fun Queue(
                                                 expanded = menuItemId == item.id,
                                                 onDismissRequest = { menuItemId = null },
                                             ) {
-                                                val track = item.track as? Track
-                                                val mixSeed = (item.track as? AppMediaItem)?.takeIf { it.canStartEndlessMix }
-                                                if (mixSeed != null && onStartEndlessMix != null) {
-                                                    DropdownMenuItem(
-                                                        text = {
-                                                            Text(stringResource(Res.string.action_start_endless_mix))
-                                                        },
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.Default.CellTower,
-                                                                contentDescription = null,
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            onStartEndlessMix(mixSeed)
-                                                            menuItemId = null
-                                                        },
-                                                    )
-                                                }
-                                                if (track != null && onAddToPlaylist != null) {
-                                                    DropdownMenuItem(
-                                                        text = {
-                                                            Text(stringResource(Res.string.action_add_to_playlist))
-                                                        },
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                                                contentDescription = null,
-                                                            )
-                                                        },
-                                                        onClick = {
-                                                            onAddToPlaylist(track)
-                                                            menuItemId = null
-                                                        },
-                                                    )
-                                                }
-                                                if (showMoveActions && isPlayable && !isPlayed && !isCurrent) {
-                                                    val from = queueRow.queueIndex
-                                                    val nextSlot = currentItemIndex + 1
-                                                    fun move(to: Int) {
-                                                        // Shown at once, like a drag; the server's queue update follows.
-                                                        internalItems = internalItems.toMutableList().apply { add(to, removeAt(from)) }
-                                                        queueAction(QueueAction.MoveItem(queueData.info.id, item.id, from, to))
-                                                    }
-                                                    if (from > nextSlot) {
+                                                shareOption?.MenuItem { menuItemId = null }
+                                                if (!isPlayed) {
+                                                    val track = item.track as? Track
+                                                    val mixSeed = (item.track as? AppMediaItem)?.takeIf { it.canStartEndlessMix }
+                                                    if (mixSeed != null && onStartEndlessMix != null) {
                                                         DropdownMenuItem(
-                                                            text = { Text(stringResource(Res.string.action_play_next)) },
-                                                            leadingIcon = { Icon(Icons.Default.QueuePlayNext, contentDescription = null) },
+                                                            text = {
+                                                                Text(stringResource(Res.string.action_start_endless_mix))
+                                                            },
+                                                            leadingIcon = {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.CellTower,
+                                                                    contentDescription = null,
+                                                                )
+                                                            },
                                                             onClick = {
-                                                                move(nextSlot)
+                                                                onStartEndlessMix(mixSeed)
                                                                 menuItemId = null
                                                             },
                                                         )
                                                     }
-                                                    if (from > nextSlot || from < internalItems.lastIndex) {
+                                                    if (track != null && onAddToPlaylist != null) {
                                                         DropdownMenuItem(
-                                                            text = { Text(stringResource(Res.string.queue_move)) },
-                                                            leadingIcon = { Icon(Icons.Default.SwapVert, contentDescription = null) },
+                                                            text = {
+                                                                Text(stringResource(Res.string.action_add_to_playlist))
+                                                            },
+                                                            leadingIcon = {
+                                                                Icon(
+                                                                    imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                                                    contentDescription = null,
+                                                                )
+                                                            },
                                                             onClick = {
-                                                                moveOrigin = from
-                                                                movingItemId = item.id
+                                                                onAddToPlaylist(track)
                                                                 menuItemId = null
                                                             },
                                                         )
                                                     }
+                                                    if (showMoveActions && isPlayable && !isPlayed && !isCurrent) {
+                                                        val from = queueRow.queueIndex
+                                                        val nextSlot = currentItemIndex + 1
+                                                        fun move(to: Int) {
+                                                            // Shown at once, like a drag; the server's queue update follows.
+                                                            internalItems = internalItems.toMutableList().apply { add(to, removeAt(from)) }
+                                                            queueAction(QueueAction.MoveItem(queueData.info.id, item.id, from, to))
+                                                        }
+                                                        if (from > nextSlot) {
+                                                            DropdownMenuItem(
+                                                                text = { Text(stringResource(Res.string.action_play_next)) },
+                                                                leadingIcon = {
+                                                                    Icon(Icons.Default.QueuePlayNext, contentDescription = null)
+                                                                },
+                                                                onClick = {
+                                                                    move(nextSlot)
+                                                                    menuItemId = null
+                                                                },
+                                                            )
+                                                        }
+                                                        if (from > nextSlot || from < internalItems.lastIndex) {
+                                                            DropdownMenuItem(
+                                                                text = { Text(stringResource(Res.string.queue_move)) },
+                                                                leadingIcon = { Icon(Icons.Default.SwapVert, contentDescription = null) },
+                                                                onClick = {
+                                                                    moveOrigin = from
+                                                                    movingItemId = item.id
+                                                                    menuItemId = null
+                                                                },
+                                                            )
+                                                        }
+                                                    }
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(Res.string.common_delete)) },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Delete,
+                                                                contentDescription = null,
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            queueAction(
+                                                                QueueAction.RemoveItems(
+                                                                    queueData.info.id,
+                                                                    listOf(item.id),
+                                                                ),
+                                                            )
+                                                            menuItemId = null
+                                                        },
+                                                    )
                                                 }
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(Res.string.common_delete)) },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Default.Delete,
-                                                            contentDescription = null,
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        queueAction(
-                                                            QueueAction.RemoveItems(
-                                                                queueData.info.id,
-                                                                listOf(item.id),
-                                                            ),
-                                                        )
-                                                        menuItemId = null
-                                                    },
-                                                )
                                             }
                                         }
                                     }

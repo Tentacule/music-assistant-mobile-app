@@ -106,6 +106,10 @@ actual class PlatformFeature {
   time. It drops a double tap, and a new "play" or "replace" request replaces a waiting one (`coalesce`).
   Before a request leaves, the dispatcher calls `LocalPlayerAdapter.prepareQueue` with the queue id. For the local
   player, that lifts the hold and brings the audio link up first (see the link policy in the Sendspin section).
+  If the media holds an audiobook or a series (`PlayRequest.playsAudiobook`), the dispatcher first sets the repeat
+  mode of the queue to off. With repeat on, the server preloads the current book as its own next item from 0, and
+  that clears the seek and the resume position of the book. The player controls hide repeat for an audiobook, so
+  the user cannot see or change it. If the repeat command fails, the play request still goes out.
   `busyQueueIds` gives the queues that have a request in progress or waiting. `PlayerData.playRequestPending`
   joins it with the server flag `extra_attributes.play_action_in_progress` (any client), and `PlayerControls`
   shows a ring around the main button while it is true. Read the server flag from the server queues, because the
@@ -290,6 +294,10 @@ actual class PlatformFeature {
   finds it, an external item has no favorite (`canBeFavorited`), no playlist entry
   (`supportsAddToPlaylist`) and no refresh entry. It is not in the library, so the menu offers
   "Add to library", which sends the uri.
+- **Share Links**: item details, expanded player and queue menus use the optional Share Links
+  plugin on schema 122 or newer, with `library.read`. Load provider destinations with
+  `share/item` through `ShareRepository`. Call `share/generate` when the user chooses the Music
+  Assistant destination.
 - **Providers**: `ProviderRepository` (`data/repository/`) owns the `providers` list. Read
   `providers` from it. Do not send `Request.Provider.all()` from a screen. It loads the list once
   for each session and again on each `providers_updated`. It does not use the event payload,
@@ -328,7 +336,7 @@ actual class PlatformFeature {
   lets a guest control every player. See `.claude/party-guest-investigation.md`.
 - **Volume keys**: on Android, an opt-in setting gives the hardware volume keys to the selected remote player
   while the app is on screen. `MainActivity.onKeyDown` asks `VolumeButtonService.onVolumeKey`, which
-  sends the slider step commands through `RemoteVolumeTarget` (`MainDataSource`). The media session does not
+  decides and gives the reason when it does not take a key, and sends the slider step commands through `RemoteVolumeTarget` (`MainDataSource`). The media session does not
   change. See `.claude/volume-control.md`.
 - **Play history**: the server sends `playlog_updated` to all users. Ignore an event with the
   `userid` of a different user. A null `userid` applies to all users. The home screen loads its
@@ -422,7 +430,9 @@ actual class PlatformFeature {
   5 s, the share ends.
   The handshake does not give the revision of the role. The router starts with `SourceDialect.SPEC`, and tries `RC1`
   if the status is `Refused`. That restarts the audio link one time. A share ends when the user stops it, when the
-  system ends the capture, when the server stops the stream, or when the audio link drops. The roles go in
+  system ends the capture, when the server stops the stream, or when the audio link drops. Under both dialects the
+  module reports a silent input as `absent` (`PlayerState.Connected.sourceSignal`), and the server stops the source after
+  a minute of it. The router then ends the share with `DeviceAudioShareEnd.Silence`. The roles go in
   `client/hello`, so the start and the end of a share restart the audio link.
 
   The server keeps the device as the active source of the target after a stop. So the end of a share sends
@@ -655,7 +665,7 @@ The built-in player is the `:sendspin-kmp` Gradle module (`io.music_assistant.se
 - Format change: the server builds the audio chain and the quality badge when a stream starts, and a reconnect starts no stream. So after a codec or bit-depth change, a playing local player pauses and plays when the new connection is active (`LocalPlayerAdapter.restartStreamOnFormatChange`). A seek is not used, because a seek fails on radio.
 - Codec default: a new install gets FLAC. `SettingsRepository` stores the default on the first read. An install that has a server or used the local player gets Opus, because Opus was the default before.
 - Spec 1.0.0-rc1 rules that apply on `SPEC_1_0` only: a JSON message that is not UTF-8, or that has no `type` string or no `payload` object, closes the connection (`ServerMessage.BadEnvelope`). An audio message shorter than its 13-byte header also closes it. A payload that does not decode into the client model (`ServerMessage.Malformed`) is not a protocol error, so the client ignores it. The 9.x wire ignores all of these.
-- Clock: `ClockFilter` is the spec time filter with the spec parameter values. A test compares it with a literal copy of the spec steps. The one addition is a re-seed: 3 samples in a row that each exclude the prediction from before the streak by more than their `max_error` plus 20 ms, on the same side, mean that the clock moved. `ClockProbe` sends each probe after the reply to the previous probe, 8 probes for each burst. Bursts start 9 s apart (2 s for the first 30 s), under the 10 s limit of the spec. A probe without a reply in 1.5 s ends its burst. The player sends `available` after two samples, as aiosendspin does.
+- Clock: `ClockFilter` is the spec time filter with the spec parameter values. A test compares it with a literal copy of the spec steps. The one addition is a re-seed: 3 samples in a row that each exclude the prediction from before the streak by more than their `max_error` plus 20 ms, on the same side, mean that the clock moved. `ClockProbe` sends each probe after the reply to the previous probe, 8 probes for each burst. Bursts start 9 s apart (2 s for the first 30 s), under the 10 s limit of the spec. A probe without a reply in 1.5 s ends its burst. The player sends `available` after two samples, as aiosendspin does. The transport stamps each inbound binary frame with the player clock when the connection delivers it (`Frame.Binary.receivedAtMicros`), before any queue. The WebSocket pump and `DataChannelWrapper` take the stamp. The receive time of a `server/time` reply is the stamp of its last frame. A frame without a stamp gets the time when the session reads it.
 
 ### Android Services Integration
 

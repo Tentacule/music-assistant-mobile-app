@@ -5,6 +5,7 @@ import io.music_assistant.sendspin.api.PlayerEvent
 import io.music_assistant.sendspin.api.PlayerState
 import io.music_assistant.sendspin.api.SourceConfig
 import io.music_assistant.sendspin.api.SourceDialect
+import io.music_assistant.sendspin.api.SourceSignal
 import io.music_assistant.sendspin.api.SourceStatus
 import io.music_assistant.sendspin.api.WireVersion
 import io.music_assistant.sendspin.fakes.FakeCapture
@@ -223,6 +224,90 @@ internal class SpecSendspinPlayerTest : SendspinPlayerScenarios(WireVersion.SPEC
         assertEquals(2, server.clientStreamStarts.size, "a new start opens a new stream")
     }
 
+    /** [millis] of input in 500 ms blocks, each captured live; [marker] 0 is digital silence. */
+    private fun TestScope.captureFor(capture: FakeCapture, millis: Int, marker: Byte) {
+        repeat(millis / 500) {
+            capture.capture(currentTime * 1_000, millis = 500, marker = marker)
+            advanceTimeBy(500)
+            runCurrent()
+        }
+    }
+
+    private fun FakeNoiseServer.signals(): List<String> =
+        clientStates.map { it.getValue("source").jsonObject.getValue("signal").jsonPrimitive.content }
+
+    private fun Harness.sourceSignal(): SourceSignal = (player.state.value as PlayerState.Connected).sourceSignal
+
+    @Test
+    fun rc1ReportsAbsentAfterFiveSecondsOfSilenceAndPresentWhenAudioReturns() = sourceTest(
+        SourceDialect.RC1,
+    ) { h, capture ->
+        val server = connectSource(h)
+        server.sourceCommand("start")
+        runCurrent()
+        captureFor(capture, millis = 4_500, marker = 0)
+        assertEquals(listOf("present"), server.signals(), "the hold has not passed")
+        assertEquals(SourceSignal.Present, h.sourceSignal())
+
+        captureFor(capture, millis = 500, marker = 0)
+        assertEquals(listOf("present", "absent"), server.signals())
+        assertEquals(SourceSignal.Absent, h.sourceSignal())
+        assertEquals(0, server.clientStates.last().player().getValue("output_delay_ms").jsonPrimitive.content.toInt())
+
+        capture.capture(currentTime * 1_000, marker = 1)
+        runCurrent()
+        assertEquals(listOf("present", "absent", "present"), server.signals(), "the first loud block is enough")
+        assertEquals(SourceSignal.Present, h.sourceSignal())
+    }
+
+    @Test
+    fun rc1KeepsAbsentAfterTheStopAndStartsANewStreamPresent() = sourceTest(SourceDialect.RC1) { h, capture ->
+        val server = connectSource(h)
+        server.sourceCommand("start")
+        runCurrent()
+        captureFor(capture, millis = 5_000, marker = 0)
+        assertEquals("absent", server.signals().last())
+
+        // The server's line-sense autostop: a present now would let it start the source again.
+        server.sourceCommand("stop")
+        runCurrent()
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(listOf("present", "absent"), server.signals())
+        assertEquals(SourceSignal.Absent, h.sourceSignal())
+
+        // A new stream starts present, so a silent one is a new change to absent.
+        server.sourceCommand("start")
+        runCurrent()
+        capture.capture(currentTime * 1_000, marker = 0)
+        runCurrent()
+        assertEquals(listOf("present", "absent", "present"), server.signals())
+    }
+
+    @Test
+    fun shortGapsInTheAudioDoNotReportAbsent() = sourceTest(SourceDialect.RC1) { h, capture ->
+        val server = connectSource(h)
+        server.sourceCommand("start")
+        runCurrent()
+        repeat(3) {
+            captureFor(capture, millis = 4_500, marker = 0)
+            capture.capture(currentTime * 1_000, marker = 1)
+            runCurrent()
+        }
+        assertEquals(listOf("present"), server.signals())
+        assertEquals(SourceSignal.Present, h.sourceSignal())
+    }
+
+    @Test
+    fun theCurrentSpecReportsAbsentToo() = sourceTest { h, capture ->
+        val server = connectSource(h)
+        server.sourceCommand("start")
+        runCurrent()
+        captureFor(capture, millis = 10_000, marker = 0)
+        assertEquals(listOf("present", "absent"), server.signals(), "signal is required in the current spec")
+        assertEquals(SourceSignal.Absent, h.sourceSignal())
+    }
+
     @Test
     fun aLongCaptureBlockIsCutIntoTwentyMillisecondChunks() = sourceTest { h, capture ->
         val server = connectSource(h)
@@ -291,7 +376,7 @@ internal class SpecSendspinPlayerTest : SendspinPlayerScenarios(WireVersion.SPEC
     @Test
     fun anUnpairedSessionIsNotARefusal() = playerTest(source = SourceConfig(FakeCapture())) { h ->
         h.connectServer()
-        assertEquals(SourceStatus.Off, h.awaitConnected().source)
+        assertEquals(SourceStatus.Unpaired, h.awaitConnected().source, "the app must ask for a pairing, not retry")
     }
 
     @Test
@@ -323,6 +408,74 @@ internal class SpecSendspinPlayerTest : SendspinPlayerScenarios(WireVersion.SPEC
         val live = capture.capture(currentTime * 1_000, marker = 2)
         runCurrent()
         assertContentEquals(live, server.sourceChunks.single().second)
+    }
+
+    // --- source latency: a 20 ms capture into a link that stalls ---
+
+    /**
+     * Drives a PCM stream for 1 s, stalls the transport for 1 s, runs 1 s, stalls it for 3 s,
+     * and runs 1 s more. Each block is captured 20 ms before it is handed over, as a real
+     * 20 ms read is. The ages are the time from capture to arrival at the server.
+     *
+     * This checks the age limit across a stall, not the queue's size: the queue holds more
+     * than the age limit's worth of PCM, so the age check alone decides what goes out.
+     */
+    private suspend fun TestScope.measureStalls(h: Harness, capture: FakeCapture): List<StallReport> {
+        val server = connectSource(h)
+        server.sourceCommand("start")
+        runCurrent()
+        val transport = h.handedOut.last()
+        val ages = mutableListOf<Long>()
+        var captured = 0
+        fun arrivals(): List<Long> = server.sourceChunks.drop(ages.size)
+            .map { (timestamp, _) -> (currentTime * 1_000 - timestamp) / 1_000 }
+            .also { ages += it }
+
+        suspend fun run(millis: Int): List<Long> = buildList {
+            repeat(millis / BLOCK_MILLIS) {
+                capture.capture(currentTime * 1_000 - BLOCK_MILLIS * 1_000L)
+                captured++
+                runCurrent()
+                addAll(arrivals())
+                advanceTimeBy(BLOCK_MILLIS.toLong())
+            }
+        }
+
+        suspend fun stall(millis: Int): StallReport {
+            val capturedBefore = captured
+            val arrivedBefore = ages.size
+            transport.stalled.value = true
+            run(millis)
+            transport.stalled.value = false
+            runCurrent()
+            val burst = arrivals()
+            val after = run(RECOVERY_MILLIS)
+            return StallReport(
+                stallMillis = millis,
+                steadyAgeMs = 0,
+                inFlightAgeMs = burst.firstOrNull() ?: -1,
+                queuedChunks = (burst.size - 1).coerceAtLeast(0),
+                maxQueuedAgeMs = burst.drop(1).maxOrNull() ?: -1,
+                maxAgeAfterMs = after.maxOrNull() ?: -1,
+                // The chunk in flight was captured before the stall.
+                lostChunks = (captured - capturedBefore) - (ages.size - arrivedBefore - 1),
+            )
+        }
+
+        val steady = run(STEADY_MILLIS)
+        return listOf(stall(SHORT_STALL_MILLIS), stall(LONG_STALL_MILLIS))
+            .map { it.copy(steadyAgeMs = steady.max()) }
+    }
+
+    private fun assertAgeLimitAcrossStalls(reports: List<StallReport>) = reports.forEach { report ->
+        assertEquals(BLOCK_MILLIS.toLong(), report.steadyAgeMs, "one block of delay in steady state: $report")
+        assertTrue(report.maxQueuedAgeMs in 0..MAX_LATENCY_MILLIS, "age bound of the backlog: $report")
+        assertEquals(BLOCK_MILLIS.toLong(), report.maxAgeAfterMs, "live again after the backlog: $report")
+    }
+
+    @Test
+    fun aStalledLinkSendsNoAudioOlderThanTheAgeLimit() = sourceTest { h, capture ->
+        assertAgeLimitAcrossStalls(measureStalls(h, capture))
     }
 
     @Test
@@ -412,3 +565,26 @@ private fun FakeNoiseServer.helloPayload(): JsonObject =
 private fun JsonObject.codec(): String = getValue("codec").jsonPrimitive.content
 
 private fun JsonObject.roles(): List<String> = getValue("supported_roles").jsonArray.map { it.jsonPrimitive.content }
+
+/** What the server got around one stall of the link. Ages in ms from capture to arrival. */
+private data class StallReport(
+    val stallMillis: Int,
+    val steadyAgeMs: Long,
+    /** The chunk whose send was in progress when the link stalled: it cannot be called back. */
+    val inFlightAgeMs: Long,
+    /** The queued chunks that the client sent when the link came back. It dropped the older ones. */
+    val queuedChunks: Int,
+    val maxQueuedAgeMs: Long,
+    /** The worst age in the second after the link came back. */
+    val maxAgeAfterMs: Long,
+    val lostChunks: Int,
+)
+
+private const val BLOCK_MILLIS = 20
+
+/** The source's age limit for audio at send time. */
+private const val MAX_LATENCY_MILLIS = 500
+private const val STEADY_MILLIS = 1_000
+private const val RECOVERY_MILLIS = 1_000
+private const val SHORT_STALL_MILLIS = 1_000
+private const val LONG_STALL_MILLIS = 3_000

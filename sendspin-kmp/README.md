@@ -82,7 +82,7 @@ token for each download, also for a public repository.
    project, add it to `dependencies`. Gradle selects the Android variant, an AAR.
 
    ```kotlin
-   implementation("io.github.music-assistant:sendspin-kmp:0.1.0")
+   implementation("io.github.music-assistant:sendspin-kmp:0.2.0")
    ```
 
 ### Android quick start
@@ -329,14 +329,17 @@ The role is available on `WireVersion.SPEC_1_0` only.
 | `CapturedAudio` | One PCM block and the time of its first sample, on `SendspinDeps.clock`. |
 | `SourceDialect` | The revision of the role that the server has. See below. |
 | `EncoderFactory` | Optional, in `SendspinDeps.encoders`. It gives the FLAC encoder. |
-| `SourceStatus` | `Off`, `Refused`, `Ready`, or `Streaming`, in `PlayerState.Connected.source`. |
+| `SourceStatus` | `Off`, `Refused`, `Unpaired`, `Ready`, or `Streaming`, in `PlayerState.Connected.source`. |
+| `SourceSignal` | `Present` or `Absent`, the signal that the source last reported, in `PlayerState.Connected.sourceSignal`. |
 
 Only the server starts a stream. The application starts playback of the source through the
 control plane of the server. The server then sends a `start` command, and the player starts
 the capture. A `stop` command, the loss of the role, or the end of the input stops the capture.
 
 The server accepts the source only on a paired session. `Refused` means that a paired server
-activated the connection without the role.
+activated the connection without the role. `Unpaired` means that the server activated an
+unpaired session, which never gets the role: pair the device first. A pairing activation leaves
+the status at `Off`, because the session can still become paired.
 
 **Dialects.** The handshake does not give the revision of the role. `SourceDialect.SPEC` is the
 current specification: `client/hello` has no source object, and a `start` needs the `playback`
@@ -345,6 +348,15 @@ have: `client/hello` has the `source@v1_support` object, and a `start` needs no 
 rc1 server does not activate the role for the `SPEC` dialect. So start with `SPEC`, and change
 to `RC1` if the status is `Refused`.
 
+**Signal.** Under both dialects, the player senses the captured PCM before it encodes it, and
+reports it in the `signal` field of the source state (`RC1` also advertises `line_sense` in
+`client/hello`). After 5 seconds of a stream in which every sample stays at or
+below 10 in 16-bit terms (about -70 dBFS, the top 16 bits of a 24 or 32-bit sample), the player
+sends `client/state` with the signal `absent`. The first block above that sends `present`. Each
+connection and each stream starts `present`. The signal keeps its value after a stream ends, so
+a server that stops a silent source does not get a `present` that would start it again. Other
+bit depths are always `present`.
+
 **Codec.** The stream is FLAC if the `EncoderFactory` gives an encoder. The stream is PCM if
 there is no factory, if the encoder fails, or if the encoder gives no codec header in 2 seconds
 of audio. After a failure, the player uses PCM until the application disables it. A PCM chunk
@@ -352,7 +364,10 @@ is 20 ms. `AndroidEncoderFactory` gives a `MediaCodec` FLAC encoder for 16-bit i
 
 **Time.** Each chunk has the server time of its first sample. The player converts the capture
 time with the clock filter. If the link stalls, the player drops the audio that is older than
-500 ms.
+500 ms when its turn to send comes. The queue to the link holds 500 ms of 20 ms PCM chunks and
+drops the oldest chunk when it is full; FLAC chunks are longer, so for FLAC the age check alone
+bounds it. The chunk that was in transit when the link stalled still goes out late, because a
+sent frame cannot be called back.
 
 ## Connection lifecycle
 
