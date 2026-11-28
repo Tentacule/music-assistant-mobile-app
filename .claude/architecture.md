@@ -257,6 +257,9 @@ actual class PlatformFeature {
   `TvMusicVideoPlayer` plays the URL of `music/music_videos/video_url` muted in Media3 ExoPlayer and follows the
   player position (`MusicVideoSync`: a seek beyond 0.3 s of drift, up to 5% faster or slower below, a restart of a
   remuxed stream beyond 2 s). The URL is asked again before it expires.
+  A video has a type (`VideoType`: music video, concert, documentary, interview; a music video when the
+  server sends none). The TV tab is named Videos and filters on the type with a row of chips
+  (`video_type` of `library_items`).
 - **Library sort**: get the sort choices of a library list from `LibrarySortRepository.menu(mediaType)`, on the
   phone and in Android Auto. From server 2.11 (`sortWireFor`), the menu holds the fields of `music/sort_options`
   and the request sends `sort_field` and `sort_direction`. An older server gets the static `SortConfig` table and
