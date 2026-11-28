@@ -11,6 +11,7 @@ import io.music_assistant.client.data.model.client.ImageType
 import io.music_assistant.client.data.model.client.MediaType
 import io.music_assistant.client.data.model.client.Metadata
 import io.music_assistant.client.data.model.client.SeriesEntry
+import io.music_assistant.client.data.model.client.VideoType
 import io.music_assistant.client.data.model.client.items.Album
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.Artist
@@ -116,6 +117,7 @@ class MediaItemFactory(
                 isPlayable = isPlayable != false,
                 artists = artists?.mapNotNull { create(it) as? Artist } ?: emptyList(),
                 linkedTrack = linkedTrack?.let { create(it) as? Track },
+                videoType = VideoType.fromServer(videoType),
                 position = intPosition,
                 version = version,
             )

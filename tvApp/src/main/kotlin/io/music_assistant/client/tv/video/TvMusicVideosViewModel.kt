@@ -3,6 +3,7 @@ package io.music_assistant.client.tv.video
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.music_assistant.client.data.ItemDetailsMainDataSource
+import io.music_assistant.client.data.model.client.VideoType
 import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.play.PlayDispatcher
 import io.music_assistant.client.data.play.PlayMode
@@ -22,6 +23,8 @@ class TvMusicVideosViewModel(
 ) : ViewModel() {
     data class State(
         val searchQuery: String = "",
+        /** Only the videos of this type; null lists every type. */
+        val videoType: VideoType? = null,
         val videos: DataState<List<MusicVideo>> = DataState.Loading(),
     )
 
@@ -35,6 +38,12 @@ class TvMusicVideosViewModel(
 
     fun onSearchQueryChanged(query: String) {
         _state.update { it.copy(searchQuery = query) }
+        load()
+    }
+
+    fun onVideoTypeChanged(videoType: VideoType?) {
+        if (videoType == _state.value.videoType) return
+        _state.update { it.copy(videoType = videoType) }
         load()
     }
 
@@ -57,11 +66,11 @@ class TvMusicVideosViewModel(
     }
 
     private fun load() {
-        val query = _state.value.searchQuery
+        val (query, videoType) = _state.value.let { it.searchQuery to it.videoType }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(videos = DataState.Loading()) }
-            val videos = musicVideos.library(query)
+            val videos = musicVideos.library(query, videoType)
             _state.update {
                 it.copy(videos = videos?.let { list -> DataState.Data(list) } ?: DataState.Error())
             }

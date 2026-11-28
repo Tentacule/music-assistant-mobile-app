@@ -72,9 +72,14 @@
     <string name="tv_player_default_name">%1$s (Music Assistant)</string>
     <string name="tv_nav_player">Player</string>
     <!-- fork: music videos -->
-    <string name="tv_nav_music_videos">Music videos</string>
-    <string name="tv_music_videos_empty">No music videos in your library.</string>
-    <string name="tv_music_videos_failed">Could not load the music videos.</string>
+    <string name="tv_nav_music_videos">Videos</string>
+    <string name="tv_music_videos_empty">No videos in your library.</string>
+    <string name="tv_music_videos_failed">Could not load the videos.</string>
+    <string name="tv_video_type_all">All</string>
+    <string name="tv_video_type_music_video">Music videos</string>
+    <string name="tv_video_type_concert">Concerts</string>
+    <string name="tv_video_type_documentary">Documentaries</string>
+    <string name="tv_video_type_interview">Interviews</string>
     <string name="tv_pick_player">Play on</string>
     <string name="tv_this_tv">%1$s · this TV</string>
     <string name="tv_queue_nothing_next">Nothing next in the queue</string>

@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import io.music_assistant.client.api.Request
 import io.music_assistant.client.api.ServiceClient
 import io.music_assistant.client.data.factory.MediaItemFactory
+import io.music_assistant.client.data.model.client.VideoType
 import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.server.ServerMediaItem
 import kotlinx.serialization.json.JsonElement
@@ -52,12 +53,16 @@ data class MusicVideoSource(
 class TvMusicVideos(private val client: ServiceClient, private val factory: MediaItemFactory) {
     private val log = Logger.withTag("TvMusicVideos")
 
-    /** The music videos of the library, sorted by name, or null when they failed to load. */
-    suspend fun library(search: String?): List<MusicVideo>? {
+    /**
+     * The videos of the library, of [videoType] when given, sorted by name, or null when
+     * they failed to load.
+     */
+    suspend fun library(search: String?, videoType: VideoType? = null): List<MusicVideo>? {
         val request = Request(
             command = "music/music_videos/library_items",
             args = buildJsonObject {
                 search?.takeIf { it.isNotBlank() }?.let { put("search", it) }
+                videoType?.let { put("video_type", it.serverValue) }
                 put("sort_field", "sort_name")
                 put("limit", LIBRARY_LIMIT)
             },

@@ -6,6 +6,7 @@ import io.music_assistant.client.data.model.client.ImageInfo
 import io.music_assistant.client.data.model.client.ImageType
 import io.music_assistant.client.data.model.client.MediaType
 import io.music_assistant.client.data.model.client.Metadata
+import io.music_assistant.client.data.model.client.VideoType
 import io.music_assistant.client.data.model.server.ProviderMapping
 
 /**
@@ -27,6 +28,8 @@ data class MusicVideo(
     val artists: List<Artist>,
     /** The library track of the same recording, when the server linked one. */
     val linkedTrack: Track? = null,
+    /** What the video shows: a clip, a concert, a documentary or an interview. */
+    val videoType: VideoType = VideoType.MUSIC_VIDEO,
     override val position: Int?,
     override val version: String?,
 ) : AppMediaItem(), PlayableItem {

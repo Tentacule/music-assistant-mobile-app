@@ -2,6 +2,7 @@ package io.music_assistant.client.data.model.server
 
 import io.music_assistant.client.data.factory.MediaItemFactory
 import io.music_assistant.client.data.model.client.MediaType
+import io.music_assistant.client.data.model.client.VideoType
 import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.Track
 import io.music_assistant.client.ui.compose.item.opensItemDetails
@@ -31,6 +32,7 @@ class MusicVideoMappingTest {
           "artists": [
             {"item_id": "3", "provider": "library", "name": "Radiohead", "media_type": "artist"}
           ],
+          "video_type": "concert",
           "track": {"item_id": "12", "provider": "library", "name": "Karma Police", "media_type": "track"},
           "provider_mappings": []
         }
@@ -45,6 +47,7 @@ class MusicVideoMappingTest {
         val video = assertIs<MusicVideo>(factory.create(myJson.decodeFromString<ServerMediaItem>(videoJson)))
 
         assertEquals(MediaType.MUSIC_VIDEO, video.mediaType)
+        assertEquals(VideoType.CONCERT, video.videoType)
         assertEquals("Radiohead", video.subtitle)
         assertEquals(263.0, video.duration)
         assertTrue(video.playsOnTap)
@@ -62,5 +65,12 @@ class MusicVideoMappingTest {
         assertEquals(2, items.size, "a music video must not be dropped from a playlist")
         assertIs<Track>(items[0])
         assertIs<MusicVideo>(items[1])
+    }
+
+    @Test
+    fun `a missing or unknown video type is a music video`() {
+        assertEquals(VideoType.MUSIC_VIDEO, VideoType.fromServer(null))
+        assertEquals(VideoType.MUSIC_VIDEO, VideoType.fromServer("making_of"))
+        assertEquals(VideoType.DOCUMENTARY, VideoType.fromServer("documentary"))
     }
 }
