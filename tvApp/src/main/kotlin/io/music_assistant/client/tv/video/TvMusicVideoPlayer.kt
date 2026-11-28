@@ -8,7 +8,6 @@ import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.produceState
@@ -32,20 +31,27 @@ import org.koin.compose.koinInject
 /** How often the video is brought back in step with the player. */
 private const val SYNC_INTERVAL_MS = 250L
 
+/**
+ * The least time between two seeks: a seek makes ExoPlayer load again, and a new seek before it
+ * is ready would only restart that load.
+ */
+private const val SEEK_COOLDOWN_MS = 2_000L
+
 /** Seconds before the expiry of a video URL at which a new one is asked for. */
 private const val RENEW_BEFORE_EXPIRY_S = 60L
 private const val MS_PER_SECOND = 1000L
 
 /**
  * The muted picture of a music video (fork), in step with the player that plays its audio:
- * [positionSec] and [playing] are the player's. Shows nothing while the video loads or when the
+ * [playerPosition] (read on every check, so it must be interpolated, not ticked) and [playing]
+ * are the player's. Shows nothing while the video loads or when the
  * server can not give one, so the caller keeps its artwork behind it.
  */
 @OptIn(UnstableApi::class)
 @Composable
 fun TvMusicVideoPlayer(
     video: MusicVideo,
-    positionSec: State<Double>,
+    playerPosition: () -> Double,
     playing: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -65,6 +71,7 @@ fun TvMusicVideoPlayer(
     }
     DisposableEffect(player) { onDispose { player.release() } }
     val isPlaying by rememberUpdatedState(playing)
+    val currentPlayerPosition by rememberUpdatedState(playerPosition)
     // where a remuxed stream started in the item: its position counts from there
     var remuxStart by remember { mutableDoubleStateOf(0.0) }
 
@@ -81,15 +88,17 @@ fun TvMusicVideoPlayer(
         remuxStart = 0.0
         if (current.isRemux) {
             // a remuxed stream starts where the player is
-            remuxStart = positionSec.value
+            remuxStart = currentPlayerPosition()
             load(MusicVideoSync.remuxUrlAt(current.url, remuxStart), hls = false)
         } else {
             load(current.url, current.isHls)
         }
+        var lastSeekAt = 0L
         while (true) {
+            val ready = player.playbackState == Player.STATE_READY
             val action = MusicVideoSync.decide(
                 MusicVideoSync.State(
-                    playerPosition = positionSec.value,
+                    playerPosition = currentPlayerPosition(),
                     playerPlaying = isPlaying,
                     videoPosition = remuxStart + player.currentPosition / MS_PER_SECOND.toDouble(),
                     seekable = current.seekable,
@@ -99,10 +108,13 @@ fun TvMusicVideoPlayer(
                 remuxStart = start
                 load(MusicVideoSync.remuxUrlAt(current.url, start), hls = false)
             }
-            action.seekTo?.let { target ->
-                player.seekTo(((target - remuxStart) * MS_PER_SECOND).toLong().coerceAtLeast(0))
+            val now = System.currentTimeMillis()
+            // a video still loading has no position to judge, and a seek needs time to land
+            if (action.seekTo != null && ready && now - lastSeekAt >= SEEK_COOLDOWN_MS) {
+                player.seekTo(((action.seekTo - remuxStart) * MS_PER_SECOND).toLong().coerceAtLeast(0))
+                lastSeekAt = now
             }
-            player.setPlaybackSpeed(action.speed.toFloat())
+            player.setPlaybackSpeed(if (ready) action.speed.toFloat() else 1f)
             player.playWhenReady = action.play
             delay(SYNC_INTERVAL_MS)
         }

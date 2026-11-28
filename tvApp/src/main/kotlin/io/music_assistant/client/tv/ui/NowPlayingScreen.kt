@@ -3,6 +3,7 @@ package io.music_assistant.client.tv.ui
 import android.view.ViewConfiguration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -61,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -79,6 +81,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import io.music_assistant.client.data.MainDataSource
 import io.music_assistant.client.data.model.client.ImageType
 import io.music_assistant.client.data.model.client.Lyrics
 import io.music_assistant.client.data.model.client.PlayerData
@@ -102,6 +105,8 @@ import io.music_assistant.client.tv.ui.visualizer.VisualizerBackdrop
 import io.music_assistant.client.tv.ui.visualizer.VisualizerStyle
 import io.music_assistant.client.tv.ui.visualizer.artworkVisualizer
 import io.music_assistant.client.tv.ui.visualizer.rememberAudioFrames
+import io.music_assistant.client.tv.video.MUSIC_VIDEO_CAPTION_MS
+import io.music_assistant.client.tv.video.MusicVideoCaption
 import io.music_assistant.client.tv.video.TvMusicVideoPlayer
 import io.music_assistant.client.ui.compose.common.action.PlayerAction
 import io.music_assistant.client.ui.compose.common.action.QueueAction
@@ -145,6 +150,15 @@ fun NowPlayingScreen(
     val track = playerData?.queueInfo?.currentItem?.track as? Track
     // fork: a music video shows its picture full screen, in step with the player
     val musicVideo = playerData?.queueInfo?.currentItem?.track as? MusicVideo
+    // its artist and title show for a few seconds when it starts, like on a music TV channel
+    var musicVideoCaption by remember(musicVideo?.provider, musicVideo?.itemId) { mutableStateOf(musicVideo != null) }
+    LaunchedEffect(musicVideo?.provider, musicVideo?.itemId) {
+        if (musicVideo != null) {
+            delay(MUSIC_VIDEO_CAPTION_MS)
+            musicVideoCaption = false
+        }
+    }
+    val dataSource: MainDataSource = koinInject()
     val artists = track?.artists.orEmpty()
     val album = track?.album
 
@@ -582,16 +596,22 @@ fun NowPlayingScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            val queueId = playerData?.queueOrPlayerId
             TvMusicVideoPlayer(
                 video = musicVideo,
-                positionSec = positionState,
+                // interpolated on every read: the ticked position moves in 500 ms steps
+                playerPosition = {
+                    queueId?.let { dataSource.positionTracker.effectiveSec(it) } ?: positionState.value
+                },
                 playing = info?.isPlaying == true,
                 modifier = Modifier.fillMaxSize(),
             )
-            // the texts at the bottom stay readable over the picture
+            // the texts at the bottom stay readable over the picture, only while some are shown
+            val scrimAlpha by animateFloatAsState(if (controlsVisible || musicVideoCaption) 1f else 0f, label = "scrim")
             Box(
                 Modifier
                     .fillMaxSize()
+                    .alpha(scrimAlpha)
                     .background(
                         Brush.verticalGradient(
                             VIDEO_TEXT_SCRIM_START to Color.Transparent,
@@ -624,11 +644,19 @@ fun NowPlayingScreen(
 
         Column(Modifier.fillMaxSize().padding(horizontal = 96.dp, vertical = 56.dp)) {
             when {
+                // a music video keeps the screen to its picture: the full info shows with the
+                // controls, and a new music video shows only its artist and title for a moment
                 musicVideo != null -> Box(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.BottomStart,
                 ) {
-                    NowPlayingTexts(info, position, Modifier.fillMaxWidth())
+                    val infoAlpha by animateFloatAsState(if (controlsVisible) 1f else 0f, label = "info")
+                    val captionAlpha by animateFloatAsState(
+                        if (musicVideoCaption && !controlsVisible) 1f else 0f,
+                        label = "caption",
+                    )
+                    NowPlayingTexts(info, position, Modifier.fillMaxWidth().alpha(infoAlpha))
+                    MusicVideoCaption(musicVideo, Modifier.alpha(captionAlpha))
                 }
 
                 bannerLayout -> NowPlayingBanner(
