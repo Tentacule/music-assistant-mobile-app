@@ -57,3 +57,16 @@ class MusicVideoSyncTest {
         assertEquals("http://ma/v", MusicVideoSync.remuxUrlAt("http://ma/v", 0.0))
     }
 }
+
+class MusicVideoSourceTest {
+    @Test
+    fun theAnswerOfVideoUrlIsRead() {
+        val answer = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"url":"https://cdn/master.m3u8","kind":"hls","seekable":true,"expires_at":1795891286,"web_playable":true}""",
+        )
+        val source = MusicVideoSource.fromJson(answer)
+        assertEquals(MusicVideoSource("https://cdn/master.m3u8", "hls", true, 1795891286L), source)
+        assertTrue(source?.isHls == true)
+        assertNull(MusicVideoSource.fromJson(kotlinx.serialization.json.Json.parseToJsonElement("""{"kind":"hls"}""")))
+    }
+}

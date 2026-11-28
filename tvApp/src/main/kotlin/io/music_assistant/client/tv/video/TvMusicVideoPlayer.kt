@@ -1,6 +1,9 @@
 package io.music_assistant.client.tv.video
 
-import android.graphics.Color
+import android.view.Gravity
+import android.view.TextureView
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,10 +20,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import io.music_assistant.client.data.model.client.items.MusicVideo
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
@@ -105,14 +109,24 @@ fun TvMusicVideoPlayer(
     }
 
     if (source != null) {
+        // a TextureView draws like any view, so the Compose layers around it can not hide it
         AndroidView(
             modifier = modifier,
             factory = {
-                PlayerView(it).apply {
-                    useController = false
+                AspectRatioFrameLayout(it).apply {
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    setShutterBackgroundColor(Color.TRANSPARENT)
-                    this.player = player
+                    val texture = TextureView(it)
+                    addView(texture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+                    player.setVideoTextureView(texture)
+                    player.addListener(
+                        object : Player.Listener {
+                            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                                if (videoSize.height > 0) {
+                                    setAspectRatio(videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height)
+                                }
+                            }
+                        },
+                    )
                 }
             },
         )
