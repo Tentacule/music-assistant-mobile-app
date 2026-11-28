@@ -58,6 +58,8 @@ data class ServerMediaItem(
     @SerialName("disc_number") val discNumber: Int? = null,
     @SerialName("disc_subtitle") val discSubtitle: String? = null,
     @SerialName("track_number") val trackNumber: Int? = null,
+    // fork: the library track linked to a music video
+    @SerialName("track") val linkedTrack: ServerMediaItem? = null,
     // podcast episode only
     @SerialName("podcast") val podcast: ServerMediaItem? = null,
     // The publisher's numbering; server 2.11 (schema 85) and newer, null when not numbered.

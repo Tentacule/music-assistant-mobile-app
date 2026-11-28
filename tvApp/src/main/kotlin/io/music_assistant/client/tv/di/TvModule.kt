@@ -12,6 +12,8 @@ import io.music_assistant.client.tv.audio.VisualizerTap
 import io.music_assistant.client.tv.services.SharedMediaSessionManager
 import io.music_assistant.client.tv.services.TvVolumeProvider
 import io.music_assistant.client.tv.ui.TvPlaybackSettingsViewModel
+import io.music_assistant.client.tv.video.TvMusicVideos
+import io.music_assistant.client.tv.video.TvMusicVideosViewModel
 import io.music_assistant.client.utils.sendspinClock
 import io.music_assistant.sendspin.android.AudioTrackSink
 import io.music_assistant.sendspin.api.AudioSink
@@ -32,6 +34,9 @@ fun tvModule() = module {
     single { TvPreferences(androidContext()) }
     single { TvLyrics(get()) }
     single { TvWaveform(get()) }
+    // fork: the music videos
+    single { TvMusicVideos(get(), get()) }
+    viewModel { TvMusicVideosViewModel(get(), get(), get()) }
     single { TvUserActivity() }
     single(createdAtStart = true) { TvAccountManager(androidContext(), get(), get(), get(), get(), get()) }
     viewModel { TvPlaybackSettingsViewModel(get()) }

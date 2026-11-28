@@ -14,6 +14,9 @@ enum class TvMenuEntry(val category: LibraryCategory? = null) {
     ALBUMS(LibraryCategory.ALBUMS),
     TRACKS(LibraryCategory.TRACKS),
     SERIES(LibraryCategory.SERIES),
+
+    // fork: the music videos, a tab of the TV app only
+    MUSIC_VIDEOS,
     QUEUE,
     PLAYLISTS(LibraryCategory.PLAYLISTS),
     AUDIOBOOKS(LibraryCategory.AUDIOBOOKS),

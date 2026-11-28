@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Visibility
@@ -52,6 +53,7 @@ fun TvMenuEntry.icon(): ImageVector = when (this) {
     TvMenuEntry.SEARCH -> Icons.Default.Search
     TvMenuEntry.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
     TvMenuEntry.PLAYER -> Icons.Default.Speaker
+    TvMenuEntry.MUSIC_VIDEOS -> Icons.Default.OndemandVideo
     else -> category?.icon() ?: Icons.Default.MusicNote
 }
 
@@ -62,6 +64,7 @@ fun TvMenuEntry.label(): String = when (this) {
     TvMenuEntry.SEARCH -> stringResource(R.string.tv_nav_search)
     TvMenuEntry.QUEUE -> stringResource(R.string.tv_nav_queue)
     TvMenuEntry.PLAYER -> stringResource(R.string.tv_nav_player)
+    TvMenuEntry.MUSIC_VIDEOS -> stringResource(R.string.tv_nav_music_videos)
     else -> category?.let { composeStringResource(it.stringResource()) }.orEmpty()
 }
 

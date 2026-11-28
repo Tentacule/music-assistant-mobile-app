@@ -26,6 +26,9 @@ enum class MediaType(val serverValue: String) {
     ANNOUNCEMENT("announcement"),
     SOUND_EFFECT("sound_effect"),
     AUDIO_SOURCE("audio_source"),
+
+    // fork: a music video, which plays like a track
+    MUSIC_VIDEO("music_video"),
     UNKNOWN("unknown"),
     ;
 

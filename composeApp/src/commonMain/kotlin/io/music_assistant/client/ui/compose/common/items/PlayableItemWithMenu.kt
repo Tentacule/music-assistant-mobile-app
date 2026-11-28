@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.music_assistant.client.data.model.client.itemKind
 import io.music_assistant.client.data.model.client.items.AppMediaItem
+import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.PlayableItem
 import io.music_assistant.client.data.model.client.items.PodcastEpisode
 import io.music_assistant.client.data.model.client.items.RadioStation
@@ -407,3 +408,52 @@ private fun <T> PlayableItemWithMenu(
 }
 
 private val SELECTED_CORNER = 8.dp
+
+/** Fork: a music video, shown and played like a track. */
+@Composable
+fun MusicVideoWithMenu(
+    item: MusicVideo,
+    viewMode: ViewMode = ViewMode.GRID,
+    titleMaxLines: Int = 2,
+    navigateToItem: ((AppMediaItem) -> Unit)? = null,
+    containerItem: AppMediaItem? = null,
+    onPlayOption: PlayHandler<MusicVideo>,
+    playlistActions: PlaylistActions? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
+    libraryActions: LibraryActions,
+    providerIconFetcher: ProviderIconFetcher?,
+) {
+    PlayableItemWithMenu(
+        modifier = when (viewMode) {
+            ViewMode.GRID -> Modifier
+            ViewMode.LIST -> Modifier.fillMaxWidth()
+        },
+        item = item,
+        navigateToItem = navigateToItem,
+        containerItem = containerItem,
+        onPlayOption = onPlayOption,
+        playlistActions = playlistActions,
+        onRemoveFromPlaylist = onRemoveFromPlaylist,
+        libraryActions = libraryActions,
+        itemComposable = { mod, onClick, onLongClick ->
+            when (viewMode) {
+                ViewMode.LIST -> LiveStreamRowItem(
+                    modifier = mod,
+                    item = item,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    providerIconFetcher = providerIconFetcher,
+                    titleMaxLines = titleMaxLines,
+                )
+
+                ViewMode.GRID -> LiveStreamGridItem(
+                    modifier = mod,
+                    item = item,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                    providerIconFetcher = providerIconFetcher,
+                )
+            }
+        },
+    )
+}

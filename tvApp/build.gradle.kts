@@ -74,6 +74,10 @@ dependencies {
     implementation(libs.koin.compose)
     implementation(libs.koin.compose.viewmodel)
     implementation(libs.androidx.media)
+    // fork: the muted picture of the music videos
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.ui)
     implementation(libs.coil)
     implementation(libs.coil.compose)
     implementation(libs.kermit)

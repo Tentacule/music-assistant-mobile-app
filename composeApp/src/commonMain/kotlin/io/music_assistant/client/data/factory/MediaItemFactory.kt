@@ -18,6 +18,7 @@ import io.music_assistant.client.data.model.client.items.AudioSource
 import io.music_assistant.client.data.model.client.items.Audiobook
 import io.music_assistant.client.data.model.client.items.Genre
 import io.music_assistant.client.data.model.client.items.MediaCollection
+import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.Playlist
 import io.music_assistant.client.data.model.client.items.PlaylistAccess
 import io.music_assistant.client.data.model.client.items.PlaylistSharing
@@ -99,6 +100,24 @@ class MediaItemFactory(
                 position = intPosition,
                 version = version,
                 source = server,
+            )
+
+            MediaType.MUSIC_VIDEO -> MusicVideo(
+                itemId = itemId,
+                provider = provider,
+                name = name,
+                providerMappings = providerMappings,
+                metadata = createMetadata(metadata),
+                favorite = favorite,
+                sortName = sortName,
+                uri = uri,
+                images = resolveImageInfo(image, metadata),
+                duration = duration,
+                isPlayable = isPlayable != false,
+                artists = artists?.mapNotNull { create(it) as? Artist } ?: emptyList(),
+                linkedTrack = linkedTrack?.let { create(it) as? Track },
+                position = intPosition,
+                version = version,
             )
 
             MediaType.PLAYLIST -> Playlist(

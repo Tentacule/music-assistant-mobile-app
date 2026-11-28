@@ -75,6 +75,7 @@ import io.music_assistant.client.data.model.client.items.Artist
 import io.music_assistant.client.data.model.client.items.Audiobook
 import io.music_assistant.client.data.model.client.items.Genre
 import io.music_assistant.client.data.model.client.items.MediaCollection
+import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.PlayableItem
 import io.music_assistant.client.data.model.client.items.Playlist
 import io.music_assistant.client.data.model.client.items.Podcast
@@ -112,6 +113,7 @@ import io.music_assistant.client.ui.compose.common.items.ItemSelection
 import io.music_assistant.client.ui.compose.common.items.ItemSortChip
 import io.music_assistant.client.ui.compose.common.items.LibraryActions
 import io.music_assistant.client.ui.compose.common.items.LocalItemSelection
+import io.music_assistant.client.ui.compose.common.items.MusicVideoWithMenu
 import io.music_assistant.client.ui.compose.common.items.PlayHandler
 import io.music_assistant.client.ui.compose.common.items.PlaylistActions
 import io.music_assistant.client.ui.compose.common.items.PodcastEpisodeWithMenu
@@ -1227,6 +1229,18 @@ private fun playablesTabBody(
                 item = track,
                 viewMode = viewMode,
                 showTrackNumber = parentItem is Album,
+                navigateToItem = onNavigateClick,
+                containerItem = parentItem,
+                onPlayOption = onPlayChildClick,
+                playlistActions = playlistActions,
+                onRemoveFromPlaylist = onRemove,
+                libraryActions = libraryActions,
+                providerIconFetcher = providerIconFetcher,
+            )
+
+            is MusicVideo -> MusicVideoWithMenu(
+                item = track,
+                viewMode = viewMode,
                 navigateToItem = onNavigateClick,
                 containerItem = parentItem,
                 onPlayOption = onPlayChildClick,

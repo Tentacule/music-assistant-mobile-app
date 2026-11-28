@@ -62,6 +62,7 @@ import io.music_assistant.client.data.model.client.items.Artist
 import io.music_assistant.client.data.model.client.items.Audiobook
 import io.music_assistant.client.data.model.client.items.Genre
 import io.music_assistant.client.data.model.client.items.MediaCollection
+import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.Playlist
 import io.music_assistant.client.data.model.client.items.Podcast
 import io.music_assistant.client.data.model.client.items.PodcastEpisode
@@ -274,6 +275,18 @@ fun CategoryRow(
             )
 
             is Track -> TrackWithMenu(
+                item = item,
+                viewMode = viewMode,
+                titleMaxLines = 1,
+                navigateToItem = onNavigateClick,
+                containerItem = containerItem,
+                onPlayOption = onPlayClick,
+                playlistActions = playlistActions,
+                libraryActions = libraryActions,
+                providerIconFetcher = providerIconFetcher,
+            )
+
+            is MusicVideo -> MusicVideoWithMenu(
                 item = item,
                 viewMode = viewMode,
                 titleMaxLines = 1,

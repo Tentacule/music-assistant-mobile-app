@@ -10,8 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -86,12 +86,13 @@ import io.music_assistant.client.data.model.client.QueueOption
 import io.music_assistant.client.data.model.client.QueueTrack
 import io.music_assistant.client.data.model.client.RepeatMode
 import io.music_assistant.client.data.model.client.items.AppMediaItem
+import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.PodcastEpisode
 import io.music_assistant.client.data.model.client.items.Track
 import io.music_assistant.client.data.play.PlayDispatcher
 import io.music_assistant.client.data.play.PlayRequest
-import io.music_assistant.client.tv.NpControlEntry
 import io.music_assistant.client.tv.NowPlayingStyle
+import io.music_assistant.client.tv.NpControlEntry
 import io.music_assistant.client.tv.R
 import io.music_assistant.client.tv.TvLyrics
 import io.music_assistant.client.tv.TvPreferences
@@ -101,6 +102,7 @@ import io.music_assistant.client.tv.ui.visualizer.VisualizerBackdrop
 import io.music_assistant.client.tv.ui.visualizer.VisualizerStyle
 import io.music_assistant.client.tv.ui.visualizer.artworkVisualizer
 import io.music_assistant.client.tv.ui.visualizer.rememberAudioFrames
+import io.music_assistant.client.tv.video.TvMusicVideoPlayer
 import io.music_assistant.client.ui.compose.common.action.PlayerAction
 import io.music_assistant.client.ui.compose.common.action.QueueAction
 import io.music_assistant.client.ui.compose.common.icons.CrossfadeIcon
@@ -138,8 +140,11 @@ fun NowPlayingScreen(
     keys: NowPlayingKeys,
 ) {
     val info = playerData?.nowPlayingInfo()
-    val position by rememberPositionSec(homeScreenViewModel, playerData)
+    val positionState = rememberPositionSec(homeScreenViewModel, playerData)
+    val position by positionState
     val track = playerData?.queueInfo?.currentItem?.track as? Track
+    // fork: a music video shows its picture full screen, in step with the player
+    val musicVideo = playerData?.queueInfo?.currentItem?.track as? MusicVideo
     val artists = track?.artists.orEmpty()
     val album = track?.album
 
@@ -568,7 +573,33 @@ fun NowPlayingScreen(
     DisposableEffect(keys) { onDispose { keys.handler = null } }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (bannerLayout) {
+        if (musicVideo != null) {
+            info?.imageUrl?.let {
+                AsyncImage(
+                    model = it,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            TvMusicVideoPlayer(
+                video = musicVideo,
+                positionSec = positionState,
+                playing = info?.isPlaying == true,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // the texts at the bottom stay readable over the picture
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            VIDEO_TEXT_SCRIM_START to Color.Transparent,
+                            1f to Color.Black.copy(alpha = VIDEO_TEXT_SCRIM_ALPHA),
+                        ),
+                    ),
+            )
+        } else if (bannerLayout) {
             BannerBackdrop(artistImage ?: info?.imageUrl, Modifier.fillMaxSize())
         } else {
             // The artwork (the artist's photo in the lyrics mode), dimmed, fills the screen behind everything.
@@ -593,6 +624,13 @@ fun NowPlayingScreen(
 
         Column(Modifier.fillMaxSize().padding(horizontal = 96.dp, vertical = 56.dp)) {
             when {
+                musicVideo != null -> Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.BottomStart,
+                ) {
+                    NowPlayingTexts(info, position, Modifier.fillMaxWidth())
+                }
+
                 bannerLayout -> NowPlayingBanner(
                     info = info,
                     waveform = waveform,
@@ -695,6 +733,12 @@ fun NowPlayingScreen(
         }
     }
 }
+
+/** How dark the bottom of a music video gets under the texts (fork). */
+private const val VIDEO_TEXT_SCRIM_ALPHA = 0.85f
+
+/** Where, from the top, the darkening under the texts of a music video starts (fork). */
+private const val VIDEO_TEXT_SCRIM_START = 0.6f
 
 @Composable
 private fun NowPlayingTexts(info: NowPlayingInfo?, position: Double, modifier: Modifier) {

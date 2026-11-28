@@ -29,6 +29,7 @@ import io.music_assistant.client.data.model.client.items.AudioSource
 import io.music_assistant.client.data.model.client.items.Audiobook
 import io.music_assistant.client.data.model.client.items.Genre
 import io.music_assistant.client.data.model.client.items.MediaCollection
+import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.Playlist
 import io.music_assistant.client.data.model.client.items.Podcast
 import io.music_assistant.client.data.model.client.items.PodcastEpisode
@@ -47,6 +48,7 @@ import io.music_assistant.client.ui.compose.common.items.GenreWithMenu
 import io.music_assistant.client.ui.compose.common.items.LibraryActions
 import io.music_assistant.client.ui.compose.common.items.LiveStreamWithMenu
 import io.music_assistant.client.ui.compose.common.items.MediaCollectionWithMenu
+import io.music_assistant.client.ui.compose.common.items.MusicVideoWithMenu
 import io.music_assistant.client.ui.compose.common.items.PlayHandler
 import io.music_assistant.client.ui.compose.common.items.PlaylistActions
 import io.music_assistant.client.ui.compose.common.items.PlaylistWithMenu
@@ -159,6 +161,16 @@ fun AdaptiveMediaGrid(
                     )
 
                     is Track -> TrackWithMenu(
+                        item = item,
+                        viewMode = viewMode,
+                        navigateToItem = onNavigateClick,
+                        onPlayOption = onPlayClick,
+                        playlistActions = playlistActions,
+                        libraryActions = libraryActions,
+                        providerIconFetcher = null,
+                    )
+
+                    is MusicVideo -> MusicVideoWithMenu(
                         item = item,
                         viewMode = viewMode,
                         navigateToItem = onNavigateClick,

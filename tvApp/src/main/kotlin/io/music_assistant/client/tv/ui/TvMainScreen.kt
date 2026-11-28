@@ -55,6 +55,8 @@ import io.music_assistant.client.tv.TvMenuEntry
 import io.music_assistant.client.tv.TvPreferences
 import io.music_assistant.client.tv.TvUserActivity
 import io.music_assistant.client.tv.accounts.TvAccountManager
+import io.music_assistant.client.tv.video.TvMusicVideosScreen
+import io.music_assistant.client.tv.video.TvMusicVideosViewModel
 import io.music_assistant.client.ui.compose.common.ProvideDpadFocusMemory
 import io.music_assistant.client.ui.compose.common.ToastDuration
 import io.music_assistant.client.ui.compose.common.ToastHost
@@ -102,6 +104,7 @@ private sealed interface TvRoute : NavKey {
     data class Library(val mediaType: MediaType) : TvRoute
     data object AiRadio : TvRoute
     data object Series : TvRoute
+    data object MusicVideos : TvRoute
     data class Browse(val path: String?, val title: String?, val id: Long = nextRouteId()) : TvRoute
     data class ItemDetails(
         val itemId: String,
@@ -312,6 +315,7 @@ fun TvMainScreen(openSettings: () -> Unit, openAccounts: () -> Unit) {
                         TvMenuEntry.BROWSE -> goToRoot(TvRoute.Browse(path = null, title = null))
                         TvMenuEntry.AI_RADIO -> goToRoot(TvRoute.AiRadio)
                         TvMenuEntry.SERIES -> goToRoot(TvRoute.Series)
+                        TvMenuEntry.MUSIC_VIDEOS -> goToRoot(TvRoute.MusicVideos)
                         else -> entry.category?.mediaType?.let { goToRoot(TvRoute.Library(it)) }
                     }
                 },
@@ -345,6 +349,7 @@ fun TvMainScreen(openSettings: () -> Unit, openAccounts: () -> Unit) {
         is TvRoute.Library -> TvMenuEntry.entries.firstOrNull { it.category?.mediaType == root.mediaType }
         TvRoute.AiRadio -> TvMenuEntry.AI_RADIO
         TvRoute.Series -> TvMenuEntry.SERIES
+        TvRoute.MusicVideos -> TvMenuEntry.MUSIC_VIDEOS
         is TvRoute.Browse -> TvMenuEntry.BROWSE
         else -> null
     }
@@ -438,6 +443,17 @@ fun TvMainScreen(openSettings: () -> Unit, openAccounts: () -> Unit) {
                             ProvideDpadFocusMemory {
                                 SeriesListScreen(
                                     viewModel = koinViewModel<SeriesListViewModel>(),
+                                    actionsViewModel = actionsViewModel,
+                                    contentPadding = padding,
+                                    onNavigateClick = ::navigateToItem,
+                                    onBack = onBack,
+                                )
+                            }
+                        }
+                        entry<TvRoute.MusicVideos> {
+                            ProvideDpadFocusMemory {
+                                TvMusicVideosScreen(
+                                    viewModel = koinViewModel<TvMusicVideosViewModel>(),
                                     actionsViewModel = actionsViewModel,
                                     contentPadding = padding,
                                     onNavigateClick = ::navigateToItem,
