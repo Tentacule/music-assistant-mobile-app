@@ -1,6 +1,7 @@
 package io.music_assistant.client.tv.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +66,7 @@ fun NowPlayingBanner(
     positionSec: Double,
     artworkModifier: Modifier,
     modifier: Modifier = Modifier,
+    timelineSelected: Boolean = false,
 ) {
     Column(modifier) {
         Spacer(Modifier.weight(1f))
@@ -110,7 +111,7 @@ fun NowPlayingBanner(
                     )
                 }
                 info?.durationSec?.let { duration ->
-                    Timeline(waveform, positionSec, duration)
+                    Timeline(waveform, positionSec, duration, timelineSelected)
                 }
             }
         }
@@ -118,20 +119,24 @@ fun NowPlayingBanner(
 }
 
 @Composable
-private fun Timeline(waveform: List<Float>?, positionSec: Double, durationSec: Double) {
+private fun Timeline(waveform: List<Float>?, positionSec: Double, durationSec: Double, selected: Boolean) {
     val progress = (positionSec / durationSec).toFloat().coerceIn(0f, 1f)
     // The same height with or without bins, so the layout stays still when they arrive.
     Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(WAVEFORM_HEIGHT), contentAlignment = Alignment.Center) {
         if (waveform != null) {
-            WaveformTimeline(waveform, progress, Modifier.fillMaxSize())
-        } else {
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = Color.White,
-                trackColor = Color.White.copy(alpha = 0.25f),
-                drawStopIndicator = {},
+            WaveformTimeline(
+                waveform,
+                progress,
+                Modifier
+                    .fillMaxSize()
+                    .border(
+                        2.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        RoundedCornerShape(8.dp),
+                    ),
             )
+        } else {
+            TvTimelineBar(progress, selected)
         }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {

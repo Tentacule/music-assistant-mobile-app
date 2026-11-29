@@ -77,6 +77,7 @@
     <string name="tv_np_added">Ajouté à la file</string>
     <string name="tv_np_queue_hint">OK lit · maintenir OK pour lire ensuite, déplacer ou retirer</string>
     <string name="tv_np_move_hint">Gauche/Droite déplace le titre · OK le pose · Retour annule</string>
+    <string name="tv_np_seek_hint">Gauche/Droite : reculer ou avancer de 10 s · OK lit ou met en pause</string>
     <string name="tv_np_add_hint">Maintenir OK pour ajouter à la file</string>
     <string name="tv_lyrics">Paroles</string>
     <string name="tv_tab_playback">Lecture</string>

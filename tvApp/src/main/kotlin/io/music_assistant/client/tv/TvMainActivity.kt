@@ -32,6 +32,7 @@ class TvMainActivity : ComponentActivity() {
     private val userActivity: TvUserActivity by inject()
     private val prefs: TvPreferences by inject()
     private val tvVolumeProvider: TvVolumeProvider by inject()
+    private val seeker: TvSeeker by inject()
 
     // Fallback for devices (e.g. some Xiaomi TV boxes) where the firmware intercepts volume keys
     // before the accessibility service. Listens to system volume changes and forwards them to the
@@ -216,8 +217,6 @@ class TvMainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MEDIA_STOP -> PlayerAction.Stop
             KeyEvent.KEYCODE_MEDIA_NEXT -> PlayerAction.Next
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> PlayerAction.Previous
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> PlayerAction.SeekBy(SEEK_SECONDS)
-            KeyEvent.KEYCODE_MEDIA_REWIND -> PlayerAction.SeekBy(-SEEK_SECONDS)
             else -> null
         }
         if (keyCode == KeyEvent.KEYCODE_MENU) {
@@ -225,6 +224,17 @@ class TvMainActivity : ComponentActivity() {
             return true
         }
         val target = dataSource.selectedPlayer ?: dataSource.localPlayer.value
+        // >> and << move one target that a single seek reaches when the presses stop; holding
+        // the key keeps moving it.
+        val seekOffset = when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> SEEK_SECONDS
+            KeyEvent.KEYCODE_MEDIA_REWIND -> -SEEK_SECONDS
+            else -> null
+        }
+        if (seekOffset != null) {
+            target?.let { seeker.seekBy(it, seekOffset) }
+            return true
+        }
         if (action != null && target != null && event?.repeatCount == 0) {
             dataSource.playerAction(target, action)
             return true
@@ -236,7 +246,7 @@ class TvMainActivity : ComponentActivity() {
         val SELECT_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
         const val NO_PRESS = -1L
         const val LONG_PRESS_MARGIN_MS = 150L
-        const val SEEK_SECONDS = 10L
+        const val SEEK_SECONDS = 10.0
         // AudioManager hidden API strings for the volume broadcast fallback.
         const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         const val EXTRA_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"

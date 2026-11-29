@@ -44,8 +44,10 @@ private const val MS_PER_SECOND = 1000L
 /**
  * The muted picture of a music video (fork), in step with the player that plays its audio:
  * [playerPosition] (read on every check, so it must be interpolated, not ticked) and [playing]
- * are the player's. Shows nothing while the video loads or when the
- * server can not give one, so the caller keeps its artwork behind it.
+ * are the player's. While [holdAt] gives a position (a seek on its way, or a player that waits
+ * for its audio after one), the picture waits there, paused, instead of chasing a position that
+ * jumps. Shows nothing while the video loads or when the server can not give one, so the caller
+ * keeps its artwork behind it.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -53,6 +55,7 @@ fun TvMusicVideoPlayer(
     video: MusicVideo,
     playerPosition: () -> Double,
     playing: Boolean,
+    holdAt: () -> Double? = { null },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -72,6 +75,7 @@ fun TvMusicVideoPlayer(
     DisposableEffect(player) { onDispose { player.release() } }
     val isPlaying by rememberUpdatedState(playing)
     val currentPlayerPosition by rememberUpdatedState(playerPosition)
+    val currentHoldAt by rememberUpdatedState(holdAt)
     // where a remuxed stream started in the item: its position counts from there
     var remuxStart by remember { mutableDoubleStateOf(0.0) }
 
@@ -96,10 +100,11 @@ fun TvMusicVideoPlayer(
         var lastSeekAt = 0L
         while (true) {
             val ready = player.playbackState == Player.STATE_READY
+            val hold = currentHoldAt()
             val action = MusicVideoSync.decide(
                 MusicVideoSync.State(
-                    playerPosition = currentPlayerPosition(),
-                    playerPlaying = isPlaying,
+                    playerPosition = hold ?: currentPlayerPosition(),
+                    playerPlaying = isPlaying && hold == null,
                     videoPosition = remuxStart + player.currentPosition / MS_PER_SECOND.toDouble(),
                     seekable = current.seekable,
                 ),
@@ -109,8 +114,10 @@ fun TvMusicVideoPlayer(
                 load(MusicVideoSync.remuxUrlAt(current.url, start), hls = false)
             }
             val now = System.currentTimeMillis()
-            // a video still loading has no position to judge, and a seek needs time to land
-            if (action.seekTo != null && ready && now - lastSeekAt >= SEEK_COOLDOWN_MS) {
+            // a video still loading has no position to judge, and a seek needs time to land; a
+            // paused video only shows a frame, and ExoPlayer folds seeks that come in a row
+            val canSeek = !action.play || (ready && now - lastSeekAt >= SEEK_COOLDOWN_MS)
+            if (action.seekTo != null && canSeek) {
                 player.seekTo(((action.seekTo - remuxStart) * MS_PER_SECOND).toLong().coerceAtLeast(0))
                 lastSeekAt = now
             }

@@ -10,9 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,7 +44,6 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +71,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +97,7 @@ import io.music_assistant.client.tv.NpControlEntry
 import io.music_assistant.client.tv.R
 import io.music_assistant.client.tv.TvLyrics
 import io.music_assistant.client.tv.TvPreferences
+import io.music_assistant.client.tv.TvSeeker
 import io.music_assistant.client.tv.TvWaveform
 import io.music_assistant.client.tv.audio.VisualizerTap
 import io.music_assistant.client.tv.ui.visualizer.VisualizerBackdrop
@@ -126,6 +125,11 @@ import org.koin.compose.koinInject
  * presses one. The media keys work as everywhere in the app. Every key is consumed here, so the
  * focus never wanders into the app hidden underneath.
  *
+ * With the controls hidden, Left/Right seek 10 s back or forward right away, on the timeline.
+ * With the controls shown, Up and Down go from one line to the next: the timeline (Left/Right seek
+ * 10 s back or forward, OK plays or pauses), the lines of controls, then the queue. Left/Right
+ * stay on the line.
+ *
  * Holding OK opens a menu in place of the controls: on a track coming next, play it next, move it
  * (Left/Right, OK drops it, Back cancels) or remove it; on the controls, add the current track again
  * or its album to the queue.
@@ -146,7 +150,12 @@ fun NowPlayingScreen(
 ) {
     val info = playerData?.nowPlayingInfo()
     val positionState = rememberPositionSec(homeScreenViewModel, playerData)
-    val position by positionState
+    // a seek on its way shows its target at once, so the remote's presses move the timeline
+    val seeker: TvSeeker = koinInject()
+    val pendingSeek by seeker.pending.collectAsStateWithLifecycle()
+    val positionKey = playerData?.positionKey
+    val seekTarget = pendingSeek?.takeIf { it.key == positionKey }?.targetSec
+    val position = seekTarget ?: positionState.value
     val track = playerData?.queueInfo?.currentItem?.track as? Track
     // fork: a music video shows its picture full screen, in step with the player
     val musicVideo = playerData?.queueInfo?.currentItem?.track as? MusicVideo
@@ -216,6 +225,10 @@ fun NowPlayingScreen(
     }
 
     var controlsVisible by remember { mutableStateOf(false) }
+    // The remote on the timeline, the line above the controls.
+    var timelineSelected by remember { mutableStateOf(false) }
+    val canSeek = info?.durationSec != null && playerData?.canSeekContent == true
+    LaunchedEffect(controlsVisible, canSeek) { if (!controlsVisible || !canSeek) timelineSelected = false }
     // The artist list shown in place of the controls when the track has several artists.
     var choosingArtist by remember { mutableStateOf(false) }
     var artistIndex by remember { mutableIntStateOf(0) }
@@ -390,6 +403,23 @@ fun NowPlayingScreen(
     val selectedIndex = controls.indexOfFirst { it.key == selectedKey }.takeIf { it >= 0 }
         ?: controls.indexOfFirst { it.key == KEY_PLAY_PAUSE }.takeIf { it >= 0 }
         ?: 0
+    // The controls in lines of equal length, as many as fit across the screen; each line is its own
+    // row for the remote.
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp - SCREEN_PADDING * 2
+    val perLine = ((screenWidth + CONTROL_GAP) / (CONTROL_SIZE + CONTROL_GAP)).toInt().coerceAtLeast(1)
+    val controlLines = controls.balancedLines(perLine)
+    val lineLength = controlLines.firstOrNull()?.size ?: 1
+    val selectedLine = selectedIndex / lineLength
+    val selectedColumn = selectedIndex % lineLength
+
+    // Selects the control of [line] closest, from the center, to the selected one.
+    fun selectInLine(line: Int) {
+        val target = controlLines.getOrNull(line) ?: return
+        val from = controlLines.getOrNull(selectedLine)?.size ?: target.size
+        val offset = selectedColumn - (from - 1) / 2.0
+        val column = Math.round(offset + (target.size - 1) / 2.0).toInt().coerceIn(0, target.lastIndex)
+        selectedKey = target[column].key
+    }
 
     // Now playing never takes the focus: it stays on the element of the app underneath, so closing
     // the mode lands exactly there. The screen hands the remote's keys to [keys] meanwhile; every
@@ -495,6 +525,7 @@ fun NowPlayingScreen(
 
             queueOpen -> playUpcoming()
             choosingArtist -> artists.getOrNull(artistIndex)?.let(onNavigate)
+            timelineSelected -> onAction(PlayerAction.TogglePlayPause)
             else -> controls.getOrNull(selectedIndex)?.onPress?.invoke()
         }
     }
@@ -530,20 +561,29 @@ fun NowPlayingScreen(
                 moving -> cancelMove()
                 queueOpen -> queueOpen = false
                 choosingArtist -> choosingArtist = false
-                // Up from the controls goes back to the plain view, like Back.
+                selectedLine > 0 && !timelineSelected -> selectInLine(selectedLine - 1)
+                canSeek && !timelineSelected -> timelineSelected = true
+                // Up from the top line goes back to the plain view, like Back.
                 else -> controlsVisible = false
             }
 
             Key.DirectionDown -> when {
                 !controlsVisible -> controlsVisible = true
-                menu != null || moving -> Unit
-                !queueOpen && !choosingArtist -> {
+                menu != null || moving || queueOpen || choosingArtist -> Unit
+                timelineSelected -> {
+                    timelineSelected = false
+                    selectInLine(0)
+                }
+
+                selectedLine < controlLines.lastIndex -> selectInLine(selectedLine + 1)
+                else -> {
                     queueIndex = 0
                     queueOpen = true
                 }
             }
 
             Key.DirectionLeft -> when {
+                !controlsVisible && canSeek -> seeker.seekBy(playerData, -SEEK_STEP_SEC)
                 !controlsVisible -> controlsVisible = true
                 menu != null -> menuIndex = (menuIndex - 1).coerceAtLeast(0)
                 moving -> if (queueIndex > 0) {
@@ -553,10 +593,12 @@ fun NowPlayingScreen(
 
                 queueOpen -> queueIndex = (queueIndex - 1).coerceAtLeast(0)
                 choosingArtist -> artistIndex = (artistIndex - 1).coerceAtLeast(0)
-                else -> controls.getOrNull(selectedIndex - 1)?.let { selectedKey = it.key }
+                timelineSelected -> playerData?.let { seeker.seekBy(it, -SEEK_STEP_SEC) }
+                selectedColumn > 0 -> controls.getOrNull(selectedIndex - 1)?.let { selectedKey = it.key }
             }
 
             Key.DirectionRight -> when {
+                !controlsVisible && canSeek -> seeker.seekBy(playerData, SEEK_STEP_SEC)
                 !controlsVisible -> controlsVisible = true
                 menu != null -> menuIndex = (menuIndex + 1).coerceAtMost((menuEntries.size - 1).coerceAtLeast(0))
                 moving -> if (queueIndex < shown.lastIndex) {
@@ -566,7 +608,9 @@ fun NowPlayingScreen(
 
                 queueOpen -> queueIndex = (queueIndex + 1).coerceAtMost((shown.size - 1).coerceAtLeast(0))
                 choosingArtist -> artistIndex = (artistIndex + 1).coerceAtMost(artists.lastIndex)
-                else -> controls.getOrNull(selectedIndex + 1)?.let { selectedKey = it.key }
+                timelineSelected -> playerData?.let { seeker.seekBy(it, SEEK_STEP_SEC) }
+                selectedColumn < (controlLines.getOrNull(selectedLine)?.lastIndex ?: 0) ->
+                    controls.getOrNull(selectedIndex + 1)?.let { selectedKey = it.key }
             }
 
             else -> controlsVisible = true
@@ -586,6 +630,8 @@ fun NowPlayingScreen(
     SideEffect { keys.handler = handleKey }
     DisposableEffect(keys) { onDispose { keys.handler = null } }
 
+    // a seek on its way shows on the timeline as if selected, also with the controls hidden
+    val timelineShown = (controlsVisible && timelineSelected) || seekTarget != null
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (musicVideo != null) {
             info?.imageUrl?.let {
@@ -604,10 +650,19 @@ fun NowPlayingScreen(
                     queueId?.let { dataSource.positionTracker.effectiveSec(it) } ?: positionState.value
                 },
                 playing = info?.isPlaying == true,
+                // the picture waits on a seek on its way, then on the player until its audio comes
+                holdAt = {
+                    seeker.pending.value?.takeIf { it.key == positionKey }?.targetSec
+                        ?: queueId?.takeIf(dataSource.positionTracker::isFrozenUntilConfirmed)
+                            ?.let(dataSource.positionTracker::effectiveSec)
+                },
                 modifier = Modifier.fillMaxSize(),
             )
             // the texts at the bottom stay readable over the picture, only while some are shown
-            val scrimAlpha by animateFloatAsState(if (controlsVisible || musicVideoCaption) 1f else 0f, label = "scrim")
+            val scrimAlpha by animateFloatAsState(
+                if (controlsVisible || musicVideoCaption || seekTarget != null) 1f else 0f,
+                label = "scrim",
+            )
             Box(
                 Modifier
                     .fillMaxSize()
@@ -642,7 +697,7 @@ fun NowPlayingScreen(
         }
         VisualizerBackdrop(visualizer, frame, accent, Modifier.fillMaxSize())
 
-        Column(Modifier.fillMaxSize().padding(horizontal = 96.dp, vertical = 56.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = SCREEN_PADDING, vertical = 56.dp)) {
             when {
                 // a music video keeps the screen to its picture: the full info shows with the
                 // controls, and a new music video shows only its artist and title for a moment
@@ -650,12 +705,16 @@ fun NowPlayingScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.BottomStart,
                 ) {
-                    val infoAlpha by animateFloatAsState(if (controlsVisible) 1f else 0f, label = "info")
+                    // a seek shows the info too, for its timeline
+                    val infoAlpha by animateFloatAsState(
+                        if (controlsVisible || seekTarget != null) 1f else 0f,
+                        label = "info",
+                    )
                     val captionAlpha by animateFloatAsState(
-                        if (musicVideoCaption && !controlsVisible) 1f else 0f,
+                        if (musicVideoCaption && !controlsVisible && seekTarget == null) 1f else 0f,
                         label = "caption",
                     )
-                    NowPlayingTexts(info, position, Modifier.fillMaxWidth().alpha(infoAlpha))
+                    NowPlayingTexts(info, position, timelineShown, Modifier.fillMaxWidth().alpha(infoAlpha))
                     MusicVideoCaption(musicVideo, Modifier.alpha(captionAlpha))
                 }
 
@@ -665,10 +724,18 @@ fun NowPlayingScreen(
                     positionSec = position,
                     artworkModifier = Modifier.artworkVisualizer(visualizer, frame, accent),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
+                    timelineSelected = timelineShown,
                 )
 
                 showLyrics && lyrics != null ->
-                    NowPlayingLyrics(lyrics, info, position, lyricsOffsetMs / 1000.0, Modifier.weight(1f).fillMaxWidth())
+                    NowPlayingLyrics(
+                        lyrics,
+                        info,
+                        position,
+                        lyricsOffsetMs / 1000.0,
+                        timelineShown,
+                        Modifier.weight(1f).fillMaxWidth(),
+                    )
 
                 else -> Row(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -694,7 +761,7 @@ fun NowPlayingScreen(
                             )
                         }
                     }
-                    NowPlayingTexts(info, position, Modifier.weight(1f))
+                    NowPlayingTexts(info, position, timelineShown, Modifier.weight(1f))
                 }
             }
 
@@ -724,18 +791,28 @@ fun NowPlayingScreen(
                             ChoiceChip(artist.displayName, selected = index == artistIndex)
                         }
                     } else {
-                        FlowRow(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(CONTROL_GAP, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(CONTROL_GAP),
                         ) {
-                            controls.forEachIndexed { index, control ->
-                                ControlButton(
-                                    icon = control.icon,
-                                    label = control.label,
-                                    selected = index == selectedIndex && !queueOpen,
-                                    active = control.active,
-                                )
+                            val selectedControl = controls.getOrNull(selectedIndex)?.key
+                            controlLines.forEach { line ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        CONTROL_GAP,
+                                        Alignment.CenterHorizontally,
+                                    ),
+                                ) {
+                                    line.forEach { control ->
+                                        ControlButton(
+                                            icon = control.icon,
+                                            label = control.label,
+                                            selected = control.key == selectedControl && !queueOpen && !timelineSelected,
+                                            active = control.active,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -756,7 +833,13 @@ fun NowPlayingScreen(
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
-                HintText(controls.getOrNull(selectedIndex)?.label ?: "")
+                HintText(
+                    if (timelineSelected) {
+                        stringResource(R.string.tv_np_seek_hint)
+                    } else {
+                        controls.getOrNull(selectedIndex)?.label ?: ""
+                    },
+                )
             }
         }
     }
@@ -769,7 +852,7 @@ private const val VIDEO_TEXT_SCRIM_ALPHA = 0.85f
 private const val VIDEO_TEXT_SCRIM_START = 0.6f
 
 @Composable
-private fun NowPlayingTexts(info: NowPlayingInfo?, position: Double, modifier: Modifier) {
+private fun NowPlayingTexts(info: NowPlayingInfo?, position: Double, timelineSelected: Boolean, modifier: Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = info?.title ?: stringResource(R.string.tv_nothing_playing),
@@ -798,13 +881,7 @@ private fun NowPlayingTexts(info: NowPlayingInfo?, position: Double, modifier: M
         }
         Spacer(Modifier.height(24.dp))
         info?.durationSec?.let { duration ->
-            LinearProgressIndicator(
-                progress = { (position / duration).toFloat().coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                color = Color.White,
-                trackColor = Color.White.copy(alpha = 0.25f),
-                drawStopIndicator = {},
-            )
+            TvTimelineBar((position / duration).toFloat().coerceIn(0f, 1f), timelineSelected)
             Row(Modifier.fillMaxWidth()) {
                 Text(formatTime(position), color = Color.White.copy(alpha = 0.8f))
                 Spacer(Modifier.weight(1f))
@@ -933,12 +1010,24 @@ private const val KEY_ALBUM = "album"
 private const val KEY_VISUALIZER = "visualizer"
 private const val KEY_LYRICS = "lyrics"
 private const val VISUALIZER_LABEL_MS = 2_000L
+private const val SEEK_STEP_SEC = 10.0
+private val SCREEN_PADDING = 96.dp
 private val CONTROL_SIZE = 64.dp
 private val CONTROL_GAP = 20.dp
 private const val CONTROL_ICON_RATIO = 0.53f
 private const val CONTROLS_HIDE_DELAY_MS = 5_000L
 private const val TITLE_MAX_LINES = 3
 private const val BACKDROP_ALPHA = 0.5f
+
+/**
+ * Lines of at most [perLine] items, all of the same length but the last: twelve controls where ten
+ * fit make two lines of six, not ten and two.
+ */
+private fun <T> List<T>.balancedLines(perLine: Int): List<List<T>> {
+    if (isEmpty()) return emptyList()
+    val lines = (size + perLine - 1) / perLine
+    return chunked((size + lines - 1) / lines)
+}
 
 /** Where the screen sends the remote's keys while Now playing is shown, since it never takes the focus. */
 class NowPlayingKeys {

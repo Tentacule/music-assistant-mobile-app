@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +63,7 @@ fun NowPlayingLyrics(
     info: NowPlayingInfo?,
     positionSec: Double,
     lyricsOffsetSec: Double = 0.0,
+    timelineSelected: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -74,7 +74,7 @@ fun NowPlayingLyrics(
                 is Lyrics.Plain -> PlainText(lyrics.text, syncedPosition, info?.durationSec)
             }
         }
-        InfoBand(info, positionSec)
+        InfoBand(info, positionSec, timelineSelected)
     }
 }
 
@@ -167,7 +167,7 @@ private fun PlainText(text: String, positionSec: Double, durationSec: Double?) {
 
 /** The bottom band: artwork, title and artist, progress with the times. */
 @Composable
-private fun InfoBand(info: NowPlayingInfo?, positionSec: Double) {
+private fun InfoBand(info: NowPlayingInfo?, positionSec: Double, timelineSelected: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -207,12 +207,10 @@ private fun InfoBand(info: NowPlayingInfo?, positionSec: Double) {
             }
             info?.durationSec?.let { duration ->
                 Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { (positionSec / duration).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                    color = Color.White,
-                    trackColor = Color.White.copy(alpha = 0.25f),
-                    drawStopIndicator = {},
+                TvTimelineBar(
+                    progress = (positionSec / duration).toFloat().coerceIn(0f, 1f),
+                    selected = timelineSelected,
+                    height = 4.dp,
                 )
                 Row(Modifier.fillMaxWidth()) {
                     Text(

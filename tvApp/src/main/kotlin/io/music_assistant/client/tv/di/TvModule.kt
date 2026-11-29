@@ -3,6 +3,7 @@ package io.music_assistant.client.tv.di
 import io.music_assistant.client.data.CarConnectionMonitor
 import io.music_assistant.client.tv.TvLyrics
 import io.music_assistant.client.tv.TvPreferences
+import io.music_assistant.client.tv.TvSeeker
 import io.music_assistant.client.tv.TvUserActivity
 import io.music_assistant.client.tv.TvVolumeController
 import io.music_assistant.client.tv.TvWaveform
@@ -34,6 +35,7 @@ fun tvModule() = module {
     single { TvPreferences(androidContext()) }
     single { TvLyrics(get()) }
     single { TvWaveform(get()) }
+    single { TvSeeker(get()) }
     // fork: the music videos
     single { TvMusicVideos(get(), get()) }
     viewModel { TvMusicVideosViewModel(get(), get(), get()) }

@@ -260,6 +260,12 @@ actual class PlatformFeature {
   A video has a type (`VideoType`: music video, concert, documentary, interview; a music video when the
   server sends none). The TV tab is named Videos and filters on the type with a row of chips
   (`video_type` of `library_items`).
+- **TV Now playing remote**: the controls sit in lines of equal length (`balancedLines`); Up and Down go from
+  one line to the next (the timeline above them, the queue below), Left and Right stay on a line. With the
+  controls hidden, Left and Right seek. Every relative seek of the TV (the >> and << keys, Left/Right on the
+  timeline) goes through `TvSeeker`: the presses move one target, shown at once, and one `SeekTo` leaves
+  0.6 s after the last press. While a target or a local seek freeze is on, the music video waits paused on
+  it (`holdAt` of `TvMusicVideoPlayer`), so it no longer chases a position that jumps.
 - **Library sort**: get the sort choices of a library list from `LibrarySortRepository.menu(mediaType)`, on the
   phone and in Android Auto. From server 2.11 (`sortWireFor`), the menu holds the fields of `music/sort_options`
   and the request sends `sort_field` and `sort_direction`. An older server gets the static `SortConfig` table and
