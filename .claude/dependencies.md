@@ -25,6 +25,7 @@
 - **androidx.media** (1.8.0) - `MediaSessionCompat` and `MediaBrowserServiceCompat` for the media services and Android Auto
 - **Concentus** (1.0.2, `sendspin-kmp`) - Opus decoder on Android
 - **KMPalette** (3.1.0) - Dominant color of the artwork
+- **butterchurn** (2.6.7) and **butterchurn-presets** (2.4.7), MIT - MilkDrop visualization of the TV Now playing. The minified files are vendored in `tvApp/src/main/assets/milkdrop/` (not a Gradle dependency), and run in a WebView (`MilkdropBackdrop`), which needs WebGL 2
 - Local playback has no player library. The Sendspin player writes to `AudioTrack` on Android and to `AudioQueue` (`NativeAudioController.swift`) on iOS.
 
 ## Security

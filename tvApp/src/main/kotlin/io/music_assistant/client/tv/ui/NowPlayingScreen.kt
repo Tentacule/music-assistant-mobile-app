@@ -100,6 +100,8 @@ import io.music_assistant.client.tv.TvPreferences
 import io.music_assistant.client.tv.TvSeeker
 import io.music_assistant.client.tv.TvWaveform
 import io.music_assistant.client.tv.audio.VisualizerTap
+import io.music_assistant.client.tv.ui.visualizer.MilkdropBackdrop
+import io.music_assistant.client.tv.ui.visualizer.MilkdropController
 import io.music_assistant.client.tv.ui.visualizer.VisualizerBackdrop
 import io.music_assistant.client.tv.ui.visualizer.VisualizerStyle
 import io.music_assistant.client.tv.ui.visualizer.artworkVisualizer
@@ -209,7 +211,8 @@ fun NowPlayingScreen(
         }
     }
     val visualizer by prefs.visualizer.collectAsStateWithLifecycle()
-    val frame by rememberAudioFrames(tap, enabled = visualizer != VisualizerStyle.NONE)
+    val frame by rememberAudioFrames(tap, visualizer)
+    val milkdrop = remember { MilkdropController() }
     val accent = rememberAnimatedPlayerColors(
         imageUrl = info?.imageUrl,
         fallback = MaterialTheme.colorScheme.primary,
@@ -371,7 +374,12 @@ fun NowPlayingScreen(
                         stringResource(R.string.tv_visualizer),
                         visualizer != VisualizerStyle.NONE,
                     ) {
-                        prefs.setVisualizer(visualizer.next())
+                        // MilkDrop: OK moves to the next preset; a held OK to the next visualization.
+                        if (visualizer == VisualizerStyle.MILKDROP && !milkdrop.unsupported) {
+                            milkdrop.next()
+                        } else {
+                            prefs.setVisualizer(visualizer.next())
+                        }
                         visualizerLabelShown = true
                     },
                 )
@@ -495,6 +503,13 @@ fun NowPlayingScreen(
             queueOpen -> if (shown.isNotEmpty()) {
                 menuIndex = 0
                 menu = NpMenu.QUEUE_ITEM
+            }
+
+            // OK on it changes the MilkDrop preset, so leaving MilkDrop takes a held OK.
+            !timelineSelected && visualizer == VisualizerStyle.MILKDROP &&
+                controls.getOrNull(selectedIndex)?.key == KEY_VISUALIZER -> {
+                prefs.setVisualizer(visualizer.next())
+                visualizerLabelShown = true
             }
 
             canAdd -> {
@@ -696,6 +711,22 @@ fun NowPlayingScreen(
             )
         }
         VisualizerBackdrop(visualizer, frame, accent, Modifier.fillMaxSize())
+        // MilkDrop covers the artwork backdrop; a music video keeps its picture.
+        if (visualizer == VisualizerStyle.MILKDROP && musicVideo == null && !milkdrop.unsupported) {
+            MilkdropBackdrop(tap, milkdrop, Modifier.fillMaxSize())
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = MILKDROP_SCRIM_START),
+                                Color.Black.copy(alpha = MILKDROP_SCRIM_END),
+                            ),
+                        ),
+                    ),
+            )
+        }
 
         Column(Modifier.fillMaxSize().padding(horizontal = SCREEN_PADDING, vertical = 56.dp)) {
             when {
@@ -767,7 +798,7 @@ fun NowPlayingScreen(
 
             AnimatedVisibility(visible = visualizerLabelShown || notice != null, enter = fadeIn(), exit = fadeOut()) {
                 Text(
-                    notice ?: stringResource(R.string.tv_visualizer_current, stringResource(visualizer.label())),
+                    notice ?: visualizerLabel(visualizer, milkdrop),
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -834,16 +865,33 @@ fun NowPlayingScreen(
                 exit = fadeOut(),
             ) {
                 HintText(
-                    if (timelineSelected) {
-                        stringResource(R.string.tv_np_seek_hint)
-                    } else {
-                        controls.getOrNull(selectedIndex)?.label ?: ""
+                    when {
+                        timelineSelected -> stringResource(R.string.tv_np_seek_hint)
+                        visualizer == VisualizerStyle.MILKDROP && !milkdrop.unsupported &&
+                            controls.getOrNull(selectedIndex)?.key == KEY_VISUALIZER ->
+                            stringResource(R.string.tv_visualizer_milkdrop_hint)
+                        else -> controls.getOrNull(selectedIndex)?.label ?: ""
                     },
                 )
             }
         }
     }
 }
+
+/** The name of the visualization shown after a change: the MilkDrop preset, or why it does not show. */
+@Composable
+private fun visualizerLabel(visualizer: VisualizerStyle, milkdrop: MilkdropController): String {
+    val name = stringResource(visualizer.label())
+    return when {
+        visualizer != VisualizerStyle.MILKDROP -> stringResource(R.string.tv_visualizer_current, name)
+        milkdrop.unsupported -> stringResource(R.string.tv_visualizer_milkdrop_unsupported)
+        else -> milkdrop.presetName?.let { "$name · $it" } ?: stringResource(R.string.tv_visualizer_current, name)
+    }
+}
+
+/** How dark the left and the right of MilkDrop get under the texts. */
+private const val MILKDROP_SCRIM_START = 0.25f
+private const val MILKDROP_SCRIM_END = 0.6f
 
 /** How dark the bottom of a music video gets under the texts (fork). */
 private const val VIDEO_TEXT_SCRIM_ALPHA = 0.85f
@@ -1042,6 +1090,7 @@ fun VisualizerStyle.label(): Int = when (this) {
     VisualizerStyle.WAVE -> R.string.tv_visualizer_wave
     VisualizerStyle.HALO -> R.string.tv_visualizer_halo
     VisualizerStyle.RADIAL -> R.string.tv_visualizer_radial
+    VisualizerStyle.MILKDROP -> R.string.tv_visualizer_milkdrop
 }
 
 /**

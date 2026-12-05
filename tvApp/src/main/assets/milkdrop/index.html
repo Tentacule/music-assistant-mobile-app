@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!--
+  The MilkDrop visualization of Now playing: butterchurn (a WebGL 2 port of MilkDrop) full screen.
+  The app (MilkdropBackdrop.kt) shows it in a WebView and gives it, through MilkdropBridge:
+  audio(), the 1024 latest samples heard as a string of byte codes (0..255, 128 = silence);
+  it calls milkdrop.next() to change the preset, and hears back onPreset(name) and onUnsupported().
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script src="butterchurn.min.js"></script>
+<script src="butterchurnExtraImages.min.js"></script>
+<script src="butterchurnPresets.min.js"></script>
+<script>
+(function () {
+  var bridge = window.MilkdropBridge;
+  // Seconds between two presets on their own, and of the blend between them.
+  var CYCLE_SECONDS = 30;
+  var AUTO_BLEND = 2.7;
+  var MANUAL_BLEND = 1.0;
+  // The drawing size, at most; the canvas is stretched to the screen. Keeps a TV box smooth.
+  var MAX_WIDTH = 1280;
+  var SAMPLES = 1024;
+
+  if (!document.createElement('canvas').getContext('webgl2')) {
+    bridge && bridge.onUnsupported();
+    return;
+  }
+
+  var canvas = document.getElementById('canvas');
+  function drawSize() {
+    var w = window.innerWidth || 960;
+    var h = window.innerHeight || 540;
+    var scale = Math.min(1, MAX_WIDTH / w);
+    return [Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale))];
+  }
+  var size = drawSize();
+  canvas.width = size[0];
+  canvas.height = size[1];
+
+  // The UMD builds export either the API or a module whose default is the API.
+  function api(module) { return module && module.default ? module.default : module; }
+
+  // No AudioContext: the samples come from the app, given to each render.
+  var visualizer = api(butterchurn).createVisualizer(null, canvas, { width: size[0], height: size[1] });
+  visualizer.loadExtraImages(api(butterchurnExtraImages).getImages());
+
+  var presets = api(butterchurnPresets).getPresets();
+  var names = Object.keys(presets);
+  // A shuffled order, so every preset comes once before any comes again.
+  for (var i = names.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = names[i]; names[i] = names[j]; names[j] = t;
+  }
+  var index = -1;
+  var timer = null;
+
+  function next(blend) {
+    index = (index + 1) % names.length;
+    var name = names[index];
+    visualizer.loadPreset(presets[name], blend);
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function () { next(AUTO_BLEND); }, CYCLE_SECONDS * 1000);
+    return name;
+  }
+
+  window.milkdrop = {
+    next: function () { bridge && bridge.onPreset(next(MANUAL_BLEND)); }
+  };
+
+  var audio = new Uint8Array(SAMPLES);
+  var levels = { timeByteArray: audio, timeByteArrayL: audio, timeByteArrayR: audio };
+
+  window.addEventListener('resize', function () {
+    var s = drawSize();
+    canvas.width = s[0];
+    canvas.height = s[1];
+    visualizer.setRendererSize(s[0], s[1]);
+  });
+
+  function frame() {
+    var data = bridge ? bridge.audio() : '';
+    if (data.length === SAMPLES) {
+      for (var k = 0; k < SAMPLES; k++) audio[k] = data.charCodeAt(k);
+    } else {
+      audio.fill(128);
+    }
+    visualizer.render({ audioLevels: levels });
+    window.requestAnimationFrame(frame);
+  }
+
+  next(0);
+  window.requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

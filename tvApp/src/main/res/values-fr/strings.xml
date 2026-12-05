@@ -22,6 +22,9 @@
     <string name="tv_visualizer_wave">Oscilloscope</string>
     <string name="tv_visualizer_halo">Halo lumineux</string>
     <string name="tv_visualizer_radial">Rayons</string>
+    <string name="tv_visualizer_milkdrop">MilkDrop</string>
+    <string name="tv_visualizer_milkdrop_hint">OK : preset suivant · OK maintenu : visualisation suivante</string>
+    <string name="tv_visualizer_milkdrop_unsupported">MilkDrop a besoin de WebGL 2, absent de ce téléviseur</string>
     <string name="tv_go_to_artist">Aller à l’artiste</string>
     <string name="tv_go_to_album">Aller à l’album</string>
     <string name="tv_smart_mix">Mix intelligent</string>
