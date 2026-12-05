@@ -200,7 +200,12 @@ private fun ReaderSide(item: AppMediaItem, canScroll: Boolean, modifier: Modifie
             modifier = Modifier.padding(top = 8.dp),
         )
         item.localizedSubtitle()?.let {
-            Text(text = it, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = it,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Box(modifier = Modifier.weight(1f))
         if (canScroll) {

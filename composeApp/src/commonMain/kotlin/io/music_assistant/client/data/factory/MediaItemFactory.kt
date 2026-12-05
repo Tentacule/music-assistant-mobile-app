@@ -96,7 +96,7 @@ class MediaItemFactory(
                 artists = artists?.mapNotNull { create(it) as? Artist } ?: emptyList(),
                 album = album?.let { create(it) as? Album },
                 discNumber = discNumber,
-                discSubtitle = discSubtitle?.takeIf { it.isNotBlank() },
+                discSubtitle = discSubtitle,
                 trackNumber = trackNumber,
                 position = intPosition,
                 version = version,

@@ -7,8 +7,10 @@ import io.music_assistant.client.data.model.client.AlbumSeriesFilter
 import io.music_assistant.client.data.model.client.AlbumSeriesType
 import io.music_assistant.client.data.model.client.AlbumVisibility
 import io.music_assistant.client.data.model.client.MediaType
+import io.music_assistant.client.data.model.client.NewPlaylist
 import io.music_assistant.client.data.model.client.QueueOption
 import io.music_assistant.client.data.model.client.RepeatMode
+import io.music_assistant.client.data.model.client.SortOption
 import io.music_assistant.client.data.model.client.items.MarkableItem
 import io.music_assistant.client.data.model.server.DspConfig
 import io.music_assistant.client.data.model.server.ListSort
@@ -48,12 +50,14 @@ private fun JsonObjectBuilder.putListFilters(
 private fun JsonObjectBuilder.putSort(sort: ListSort?) {
     when (sort?.wire) {
         SortWire.ORDER_BY -> put("order_by", JsonPrimitive(sort.option.toServerString()))
-        SortWire.SORT_FIELD -> {
-            put("sort_field", JsonPrimitive(sort.option.field.serverKey))
-            put("sort_direction", JsonPrimitive(if (sort.option.descending) "desc" else "asc"))
-        }
+        SortWire.SORT_FIELD -> putSortField(sort.option)
         null -> Unit
     }
+}
+
+private fun JsonObjectBuilder.putSortField(option: SortOption) {
+    put("sort_field", JsonPrimitive(option.field.serverKey))
+    put("sort_direction", JsonPrimitive(if (option.descending) "desc" else "asc"))
 }
 
 @Serializable
@@ -253,15 +257,6 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
         )
 
         fun ttsEngines() = Request(command = APICommands.PLAYERS_TTS_ENGINES)
-
-        /** The player's own "chime before an announcement" setting, which the dialog starts from. */
-        fun announcementChime(playerId: String) = Request(
-            command = APICommands.CONFIG_PLAYERS_GET_VALUE,
-            args = buildJsonObject {
-                put("player_id", JsonPrimitive(playerId))
-                put("key", JsonPrimitive("tts_pre_announce"))
-            },
-        )
 
         /** The full config of [playerId], with every entry that the player offers right now. */
         fun config(playerId: String) = Request(
@@ -469,10 +464,14 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
             },
         )
 
-        fun create(name: String) = Request(
+        fun create(playlist: NewPlaylist) = Request(
             command = APICommands.MUSIC_PLAYLISTS_CREATE_PLAYLIST,
             args = buildJsonObject {
-                put("name", JsonPrimitive(name.trim()))
+                put("name", JsonPrimitive(playlist.name.trim()))
+                playlist.target?.let { put("provider_instance_or_domain", JsonPrimitive(it.instanceId)) }
+                playlist.mediaTypes.takeIf { it.isNotEmpty() }?.let { types ->
+                    put("media_types", JsonArray(types.map { JsonPrimitive(it.serverValue) }))
+                }
             },
         )
 
@@ -480,12 +479,14 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
             itemId: String,
             providerInstanceIdOrDomain: String,
             forceRefresh: Boolean? = null,
+            sort: ListSort? = null,
         ) = Request(
             command = APICommands.MUSIC_PLAYLISTS_PLAYLIST_TRACKS,
             args = buildJsonObject {
                 put("item_id", JsonPrimitive(itemId))
                 put("provider_instance_id_or_domain", JsonPrimitive(providerInstanceIdOrDomain))
                 forceRefresh?.let { put("force_refresh", JsonPrimitive(it)) }
+                putSort(sort)
             },
         )
 
@@ -953,10 +954,14 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
         fun getTracks(
             itemId: String,
             providerInstanceIdOrDomain: String,
-        ) = Library.subItems(
-            APICommands.MUSIC_ALBUMS_ALBUM_TRACKS,
-            itemId,
-            providerInstanceIdOrDomain,
+            sort: ListSort? = null,
+        ) = Request(
+            command = APICommands.MUSIC_ALBUMS_ALBUM_TRACKS,
+            args = buildJsonObject {
+                put("item_id", JsonPrimitive(itemId))
+                put("provider_instance_id_or_domain", JsonPrimitive(providerInstanceIdOrDomain))
+                putSort(sort)
+            },
         )
 
         fun getGroupInfo(
@@ -1204,6 +1209,7 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
             startItem: String? = null,
             shuffle: Boolean = false,
             startFromBeginning: Boolean = false,
+            sort: SortOption? = null,
         ) = Request(
             command = APICommands.PLAYER_QUEUES_PLAY_MEDIA,
             args = buildJsonObject {
@@ -1216,6 +1222,7 @@ data class Request @OptIn(ExperimentalUuidApi::class) constructor(
                 // queue setting, and a server before the flag ignores an unknown argument anyway.
                 if (shuffle) put("shuffle", JsonPrimitive(true))
                 if (startFromBeginning) put("start_from_beginning", JsonPrimitive(true))
+                sort?.let { putSortField(it) }
             },
         )
 

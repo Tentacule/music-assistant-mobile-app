@@ -18,9 +18,12 @@ import musicassistantclient.composeapp.generated.resources.settings_about_learn_
 import musicassistantclient.composeapp.generated.resources.settings_app_documentation
 import musicassistantclient.composeapp.generated.resources.settings_app_version_info
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 
 @Composable
-fun AboutSettingsSection(appVersion: AppVersion) {
+fun AboutSettingsSection(
+    appVersion: AppVersion = koinInject(),
+) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         MusicAssistantDescription()
         AppVersionSection(appVersion)
@@ -30,7 +33,7 @@ fun AboutSettingsSection(appVersion: AppVersion) {
 @Composable
 private fun MusicAssistantDescription() {
     val uriHandler = LocalUriHandler.current
-    SectionCard {
+    SettingsSection {
         Text(
             text = stringResource(Res.string.settings_about_description),
             style = MaterialTheme.typography.bodyMedium,
@@ -49,7 +52,7 @@ private fun MusicAssistantDescription() {
 @Composable
 private fun AppVersionSection(appVersion: AppVersion) {
     val uriHandler = LocalUriHandler.current
-    SectionCard {
+    SettingsSection {
         Text(
             text = stringResource(Res.string.settings_app_version_info, appVersion.name, appVersion.code),
             style = MaterialTheme.typography.bodyMedium,

@@ -286,7 +286,6 @@ fun ItemHeader(
 
 @Composable
 internal fun ItemTopBar(
-    item: AppMediaItem,
     colors: PlayerColors = PlayerColors(
         MaterialTheme.colorScheme.primaryContainer,
         MaterialTheme.colorScheme.primary,
