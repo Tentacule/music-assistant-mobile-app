@@ -55,18 +55,18 @@ class PlayDispatcher(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
-    private val _accepted = MutableSharedFlow<String>(
+    private val _accepted = MutableSharedFlow<PlayRequest>(
         extraBufferCapacity = 16,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
-    /** The queue of every request [play] accepts, once per request, coalesced or not. */
-    val accepted: SharedFlow<String> = _accepted
+    /** Every request [play] accepts, once per request, coalesced or not. */
+    val accepted: SharedFlow<PlayRequest> = _accepted
 
     /** Enqueues synchronously, so taps keep their order whatever thread the worker runs on. */
     fun play(request: PlayRequest) {
         val queueId = request.queueOrPlayerId
-        _accepted.tryEmit(queueId)
+        _accepted.tryEmit(request)
         var startWorker = false
         val lane = lanes.updateAndGet { current ->
             val lane = current[queueId]

@@ -47,8 +47,10 @@ import io.music_assistant.client.data.MainDataSource
 import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.MediaType
 import io.music_assistant.client.data.model.client.PlayerData
+import io.music_assistant.client.data.model.client.QueueOption
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.RecommendationFolder
+import io.music_assistant.client.data.play.PlayDispatcher
 import io.music_assistant.client.tv.ExitOnBackBehavior
 import io.music_assistant.client.tv.R
 import io.music_assistant.client.tv.TvMenuEntry
@@ -284,6 +286,15 @@ fun TvMainScreen(openSettings: () -> Unit, openAccounts: () -> Unit) {
     fun goToRoot(route: TvRoute) {
         backStack.clear()
         backStack += route
+    }
+
+    // A playback started from the app opens Now playing, when the user asked for it. Adding to the
+    // queue does not start anything, so it stays on the page.
+    val playDispatcher: PlayDispatcher = koinInject()
+    LaunchedEffect(playDispatcher) {
+        playDispatcher.accepted.collect { request ->
+            if (request.option in STARTING_OPTIONS && prefs.openNowPlayingOnPlay.value) nowPlaying = true
+        }
     }
 
     val nowPlayingInfo = activePlayer?.nowPlayingInfo()
@@ -661,4 +672,7 @@ private var localPlayerSelectedThisLaunch = false
 private const val WINDOW_FOCUS_POLL_MS = 500L
 private const val IDLE_STOP_GRACE_MS = 5_000L
 private const val MAX_ERROR_LENGTH = 150
+
+/** The queue options that start a playback, rather than add to the queue. */
+private val STARTING_OPTIONS = setOf(QueueOption.REPLACE, QueueOption.PLAY)
 private const val FOCUS_RETRY_MS = 150L

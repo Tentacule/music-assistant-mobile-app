@@ -175,6 +175,7 @@ fun TvSettingsScreen(
                             TvSettingsTab.MENU -> TvMenuSettingsTab()
                             TvSettingsTab.DISPLAY -> {
                                 NowPlayingDelayCard()
+                                OpenNowPlayingOnPlayCard()
                                 NowPlayingStyleCard()
                                 VisualizerCard()
                                 LyricsOffsetCard()
@@ -200,6 +201,23 @@ private fun TvSettingsTab.title(): Int = when (this) {
     TvSettingsTab.MENU -> R.string.tv_tab_menu
     TvSettingsTab.DISPLAY -> R.string.tv_tab_display
     TvSettingsTab.APP -> R.string.tv_tab_app
+}
+
+@Composable
+private fun OpenNowPlayingOnPlayCard() {
+    val prefs: TvPreferences = koinInject()
+    val on by prefs.openNowPlayingOnPlay.collectAsStateWithLifecycle()
+    SettingsCard(stringResource(R.string.tv_open_now_playing_on_play)) {
+        Text(stringResource(R.string.tv_open_now_playing_on_play_hint), style = MaterialTheme.typography.bodyMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(stringResource(if (on) R.string.tv_keep_screen_on_enabled else R.string.tv_keep_screen_on_disabled))
+            Switch(checked = on, onCheckedChange = { prefs.setOpenNowPlayingOnPlay(it) })
+        }
+    }
 }
 
 @Composable

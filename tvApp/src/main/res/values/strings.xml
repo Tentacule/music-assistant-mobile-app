@@ -48,6 +48,8 @@
     <string name="tv_keep_screen_on_hint">Prevent the screensaver and sleep mode from activating during playback.</string>
     <string name="tv_keep_screen_on_enabled">On</string>
     <string name="tv_keep_screen_on_disabled">Off</string>
+    <string name="tv_open_now_playing_on_play">Open Now playing on play</string>
+    <string name="tv_open_now_playing_on_play_hint">Go straight to Now playing when you start a playback. Adding to the queue stays on the page.</string>
     <string name="tv_now_playing_delay">Open Now playing when the remote is idle</string>
     <string name="tv_now_playing_style">Now playing layout</string>
     <string name="tv_np_style_classic">Classic</string>
