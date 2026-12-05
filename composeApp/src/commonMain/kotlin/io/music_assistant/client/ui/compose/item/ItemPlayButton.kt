@@ -38,7 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.QueueOption
-import io.music_assistant.client.data.model.client.itemKind
+import io.music_assistant.client.data.model.client.clickKind
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.server.PlayMediaSupport
 import io.music_assistant.client.data.play.PlayMode
@@ -91,7 +91,7 @@ fun ItemPlayButton(
     val clickActionConfig = LocalClickActionConfig.current
     val effective = clickActionConfig.effectiveActionFor(item)
         ?: ItemAction.Play(QueueOption.REPLACE)
-    val kind = item.itemKind()
+    val kind = item.clickKind(LocalDpadNavigation.current)
 
     var showCustomizeDialog by remember { mutableStateOf(false) }
 

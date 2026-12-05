@@ -3,6 +3,7 @@ package io.music_assistant.client.ui.compose.common.items
 import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.ItemKind
 import io.music_assistant.client.data.model.client.QueueOption
+import io.music_assistant.client.data.model.client.testMusicVideo
 import io.music_assistant.client.data.model.client.testPlaylist
 import io.music_assistant.client.data.model.client.testTrack
 import io.music_assistant.client.settings.DefaultClickOption
@@ -48,5 +49,14 @@ class ClickActionConfigTest {
     fun `effectiveActionFor is null for a non-playable item`() {
         val config = ClickActionConfig(context = ClickContext.SEARCH, prefs = trackSearchAddToQueue)
         assertNull(config.effectiveActionFor(testTrack(isPlayable = false)))
+    }
+
+    @Test
+    fun `a music video takes the track defaults on the TV only`() {
+        val prefs = mapOf(ItemKind.TRACK to mapOf(ClickContext.PLAYLIST to DefaultClickOption.PLAY_FROM_HERE))
+        val tv = ClickActionConfig(context = ClickContext.PLAYLIST, prefs = prefs, videosAsTracks = true)
+        assertEquals(ItemAction.PlayFromHere, tv.effectiveActionFor(testMusicVideo()))
+        val phone = ClickActionConfig(context = ClickContext.PLAYLIST, prefs = prefs)
+        assertEquals(ItemAction.Play(QueueOption.REPLACE), phone.effectiveActionFor(testMusicVideo()))
     }
 }

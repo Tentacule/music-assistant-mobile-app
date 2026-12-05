@@ -26,7 +26,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.music_assistant.client.data.model.client.itemKind
+import io.music_assistant.client.data.model.client.clickKind
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.PlayableItem
@@ -37,6 +37,7 @@ import io.music_assistant.client.data.play.PlayMode
 import io.music_assistant.client.settings.ViewMode
 import io.music_assistant.client.ui.compose.common.ConfirmationDialog
 import io.music_assistant.client.ui.compose.common.LocalDislikeSupported
+import io.music_assistant.client.ui.compose.common.LocalDpadNavigation
 import io.music_assistant.client.ui.compose.common.LocalGrantedScopes
 import io.music_assistant.client.ui.compose.common.MenuItem
 import io.music_assistant.client.ui.compose.common.RemoveFromLibraryConfirmationDialog
@@ -379,7 +380,7 @@ private fun <T> PlayableItemWithMenu(
         }
 
         if (showCustomizeDialog) {
-            item.itemKind()?.let { kind ->
+            item.clickKind(LocalDpadNavigation.current)?.let { kind ->
                 DefaultClickActionsDialog(
                     itemKind = kind,
                     onDismiss = { showCustomizeDialog = false },

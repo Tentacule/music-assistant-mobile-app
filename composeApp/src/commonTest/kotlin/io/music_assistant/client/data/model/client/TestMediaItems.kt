@@ -5,6 +5,7 @@ import io.music_assistant.client.data.model.client.items.Artist
 import io.music_assistant.client.data.model.client.items.AudioSource
 import io.music_assistant.client.data.model.client.items.Audiobook
 import io.music_assistant.client.data.model.client.items.Genre
+import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.Playlist
 import io.music_assistant.client.data.model.client.items.Podcast
 import io.music_assistant.client.data.model.client.items.PodcastEpisode
@@ -17,6 +18,12 @@ internal fun testTrack(isPlayable: Boolean = true) = Track(
     favorite = null, uri = null, images = emptyMap(), duration = null, isPlayable = isPlayable,
     artists = emptyList(), album = null, discNumber = null, trackNumber = null, position = null,
     version = null,
+)
+
+internal fun testMusicVideo() = MusicVideo(
+    itemId = "id", provider = "test", name = "name", providerMappings = null, metadata = null,
+    favorite = null, uri = null, images = emptyMap(), duration = null, isPlayable = true,
+    artists = emptyList(), position = null, version = null,
 )
 
 internal fun testAlbum() = Album(

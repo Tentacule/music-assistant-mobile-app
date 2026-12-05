@@ -4,6 +4,7 @@ import io.music_assistant.client.data.model.client.items.Album
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.Artist
 import io.music_assistant.client.data.model.client.items.Audiobook
+import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.Playlist
 import io.music_assistant.client.data.model.client.items.Podcast
 import io.music_assistant.client.data.model.client.items.PodcastEpisode
@@ -29,6 +30,13 @@ fun AppMediaItem.itemKind(): ItemKind? = when (this) {
     is Audiobook -> ItemKind.AUDIOBOOK
     else -> null // Genre etc. — not customizable
 }
+
+/**
+ * [itemKind], with a music video counted as a track when [videosAsTracks]: on the TV a video
+ * follows the track defaults and opens the track table from Customize.
+ */
+fun AppMediaItem.clickKind(videosAsTracks: Boolean): ItemKind? =
+    itemKind() ?: ItemKind.TRACK.takeIf { videosAsTracks && this is MusicVideo }
 
 /** Maps a server media type onto its customizable kind, or null for non-customizable types. */
 fun MediaType.toItemKind(): ItemKind? = when (this) {

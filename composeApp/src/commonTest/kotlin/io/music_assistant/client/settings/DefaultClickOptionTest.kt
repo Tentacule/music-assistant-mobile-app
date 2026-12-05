@@ -4,6 +4,7 @@ import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.ItemKind
 import io.music_assistant.client.data.model.client.QueueOption
 import io.music_assistant.client.data.model.client.testAudiobook
+import io.music_assistant.client.data.model.client.testMusicVideo
 import io.music_assistant.client.data.model.client.testPlaylist
 import io.music_assistant.client.data.model.client.testPodcastEpisode
 import io.music_assistant.client.data.model.client.testTrack
@@ -160,6 +161,18 @@ class DefaultClickOptionTest {
         assertEquals(
             ItemAction.Play(QueueOption.REPLACE),
             DefaultClickOption.PLAY_FROM_HERE.effectiveFor(testAudiobook(), ALL),
+        )
+    }
+
+    @Test
+    fun `effectiveFor plays from here for a music video on the TV only`() {
+        assertEquals(
+            ItemAction.PlayFromHere,
+            DefaultClickOption.PLAY_FROM_HERE.effectiveFor(testMusicVideo(), ALL, videoPlaysFromHere = true),
+        )
+        assertEquals(
+            ItemAction.Play(QueueOption.REPLACE),
+            DefaultClickOption.PLAY_FROM_HERE.effectiveFor(testMusicVideo(), ALL),
         )
     }
 

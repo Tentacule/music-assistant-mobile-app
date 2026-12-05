@@ -8,12 +8,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.ItemKind
 import io.music_assistant.client.data.model.client.QueueOption
-import io.music_assistant.client.data.model.client.itemKind
+import io.music_assistant.client.data.model.client.clickKind
 import io.music_assistant.client.data.model.client.items.AppMediaItem
+import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.PodcastEpisode
 import io.music_assistant.client.data.model.client.items.Track
 import io.music_assistant.client.data.model.server.PlayMediaSupport
 import io.music_assistant.client.settings.DefaultClickOption
+import io.music_assistant.client.ui.compose.common.LocalDpadNavigation
 import io.music_assistant.client.ui.compose.common.LocalPlayMediaSupport
 import io.music_assistant.client.ui.compose.settings.DefaultClickActionsViewModel
 import org.koin.compose.viewmodel.koinViewModel
@@ -27,15 +29,18 @@ data class ClickActionConfig(
     val context: ClickContext?,
     val prefs: Map<ItemKind, Map<ClickContext, DefaultClickOption>>,
     val playMediaSupport: PlayMediaSupport = PlayMediaSupport.NONE,
+    /** A music video takes the track defaults, "play from here" included. The TV only. */
+    val videosAsTracks: Boolean = false,
 ) {
     fun actionFor(item: AppMediaItem): DefaultClickOption {
         val ctx = context ?: return DefaultClickOption.PLAY_NOW
-        val kind = item.itemKind() ?: return DefaultClickOption.PLAY_NOW
+        val kind = item.clickKind(videosAsTracks) ?: return DefaultClickOption.PLAY_NOW
         return prefs[kind]?.get(ctx) ?: DefaultClickOption.PLAY_NOW
     }
 
     /** The concrete action a tap performs for [item], or null when it isn't playable. */
-    fun effectiveActionFor(item: AppMediaItem): ItemAction? = actionFor(item).effectiveFor(item, playMediaSupport)
+    fun effectiveActionFor(item: AppMediaItem): ItemAction? =
+        actionFor(item).effectiveFor(item, playMediaSupport, videosAsTracks)
 }
 
 val LocalClickActionConfig = compositionLocalOf { ClickActionConfig(null, emptyMap()) }
@@ -66,6 +71,7 @@ fun ProvideClickActions(context: ClickContext?, content: @Composable () -> Unit)
             context = context,
             prefs = LocalClickActionPrefs.current,
             playMediaSupport = LocalPlayMediaSupport.current,
+            videosAsTracks = LocalDpadNavigation.current,
         ),
         content,
     )
@@ -86,14 +92,19 @@ fun DefaultClickOption.toItemAction(): ItemAction = when (this) {
  * The action a click actually performs for a concrete item, or null when the item
  * isn't playable (click should open the menu instead). START_ENDLESS_MIX, PLAY_FROM_HERE and
  * PLAY_SHUFFLED fall back to Play Now when the item, or the server ([support]), cannot do them.
+ * A music video plays on from itself only with [videoPlaysFromHere].
  */
-fun DefaultClickOption.effectiveFor(item: AppMediaItem, support: PlayMediaSupport): ItemAction? {
+fun DefaultClickOption.effectiveFor(
+    item: AppMediaItem,
+    support: PlayMediaSupport,
+    videoPlaysFromHere: Boolean = false,
+): ItemAction? {
     if (!item.isPlayable) return null
     return when (this) {
         DefaultClickOption.START_ENDLESS_MIX ->
             if (item.canStartEndlessMix) ItemAction.StartEndlessMix else ItemAction.Play(QueueOption.REPLACE)
         DefaultClickOption.PLAY_FROM_HERE ->
-            if (item is Track || item is PodcastEpisode) {
+            if (item is Track || item is PodcastEpisode || (videoPlaysFromHere && item is MusicVideo)) {
                 ItemAction.PlayFromHere
             } else {
                 ItemAction.Play(

@@ -1,12 +1,17 @@
 package io.music_assistant.client.ui.compose.common.items
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -23,9 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.settings.DefaultClickOption
+import io.music_assistant.client.ui.compose.common.LocalDpadNavigation
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -42,6 +50,11 @@ fun ActionDropdown(
     onSelect: (DefaultClickOption) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The Material anchor neither takes the focus nor stays open with a remote.
+    if (LocalDpadNavigation.current) {
+        DpadActionDropdown(context, options, selected, onSelect, modifier)
+        return
+    }
     var expanded by remember { mutableStateOf(false) }
     val selectedAction = selected.toItemAction()
     val shape = RoundedCornerShape(4.dp)
@@ -81,6 +94,64 @@ fun ActionDropdown(
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                         )
+                    },
+                    onClick = {
+                        onSelect(action)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * [ActionDropdown] under [LocalDpadNavigation]: a focusable field that OK opens, with a plain menu
+ * below it. The focused field gets a white border.
+ */
+@Composable
+private fun DpadActionDropdown(
+    context: ClickContext?,
+    options: List<DefaultClickOption>,
+    selected: DefaultClickOption,
+    onSelect: (DefaultClickOption) -> Unit,
+    modifier: Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val selectedAction = selected.toItemAction()
+    val shape = RoundedCornerShape(4.dp)
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .border(
+                    if (focused) 3.dp else 1.dp,
+                    if (focused) Color.White else MaterialTheme.colorScheme.outline,
+                    shape,
+                )
+                .onFocusChanged { focused = it.isFocused }
+                .clickable { expanded = true }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(selectedAction.icon(context), contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(
+                text = stringResource(selectedAction.title(context)),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { action ->
+                val itemAction = action.toItemAction()
+                DropdownMenuItem(
+                    text = { Text(stringResource(itemAction.title(context))) },
+                    leadingIcon = {
+                        Icon(itemAction.icon(context), contentDescription = null, modifier = Modifier.size(20.dp))
                     },
                     onClick = {
                         onSelect(action)
