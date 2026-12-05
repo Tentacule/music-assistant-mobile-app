@@ -132,3 +132,10 @@
 # ---------------------------------------------------------------------------
 -keep class com.russhwolf.settings.** { *; }
 -dontwarn com.russhwolf.settings.**
+
+# ---------------------------------------------------------------------------
+# WebView bridges: the page calls these methods by name (MilkDrop visualization).
+# ---------------------------------------------------------------------------
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

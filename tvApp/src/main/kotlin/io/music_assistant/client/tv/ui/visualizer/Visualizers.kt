@@ -46,21 +46,27 @@ enum class VisualizerStyle {
 
     /** Spectrum rays all around the artwork. */
     RADIAL,
+
+    /** MilkDrop presets full screen (butterchurn in a WebView, see [MilkdropBackdrop]). */
+    MILKDROP,
     ;
 
     fun next(): VisualizerStyle = entries[(ordinal + 1) % entries.size]
+
+    /** Drawn by Compose from an [AudioFrame]; MilkDrop reads the tap itself. */
+    val usesFrames: Boolean get() = this != NONE && this != MILKDROP
 }
 
 /**
- * The music as heard now, analyzed once per drawn frame while [enabled]; null otherwise. Turns the
- * tap's copy on only for that time.
+ * The music as heard now, analyzed once per drawn frame while [style] draws from it; null
+ * otherwise. Turns the tap's copy on only while a visualization shows (MilkDrop reads it too).
  */
 @Composable
-fun rememberAudioFrames(tap: VisualizerTap, enabled: Boolean): State<AudioFrame?> {
+fun rememberAudioFrames(tap: VisualizerTap, style: VisualizerStyle): State<AudioFrame?> {
     val frame = remember { mutableStateOf<AudioFrame?>(null) }
-    LaunchedEffect(enabled) {
-        tap.active = enabled
-        if (!enabled) {
+    LaunchedEffect(style) {
+        tap.active = style != VisualizerStyle.NONE
+        if (!style.usesFrames) {
             frame.value = null
             return@LaunchedEffect
         }
