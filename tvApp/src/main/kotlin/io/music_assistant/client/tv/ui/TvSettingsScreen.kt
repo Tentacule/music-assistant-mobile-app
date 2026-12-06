@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -393,12 +394,20 @@ val LocalSettingsAccordion = compositionLocalOf<SettingsAccordion?> { null }
 fun SettingsCard(title: String, content: @Composable () -> Unit) {
     val accordion = LocalSettingsAccordion.current
     val expanded = accordion?.open?.let { it == title } ?: (accordion == null)
+    // Down from an open header enters its content. The 2D search weighs the distance from the middle of
+    // the wide header, so it would skip a short row of choices on the left for the next header below.
+    val contentFocus = remember { FocusRequester() }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column {
             accordion?.let {
                 TvFocusSurface(
                     onClick = { it.toggle(title) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onPreviewKeyEvent { event ->
+                            expanded && event.key == Key.DirectionDown && event.type == KeyEventType.KeyDown &&
+                                contentFocus.requestFocus()
+                        },
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Row(
@@ -428,6 +437,8 @@ fun SettingsCard(title: String, content: @Composable () -> Unit) {
                 Column(
                     modifier = Modifier
                         .bringIntoViewRequester(bringIntoView)
+                        .focusRequester(contentFocus)
+                        .focusGroup()
                         .padding(start = 24.dp, end = 24.dp, bottom = 24.dp, top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
