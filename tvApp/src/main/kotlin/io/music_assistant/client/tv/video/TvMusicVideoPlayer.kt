@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -47,7 +48,8 @@ private const val MS_PER_SECOND = 1000L
  * are the player's. While [holdAt] gives a position (a seek on its way, or a player that waits
  * for its audio after one), the picture waits there, paused, instead of chasing a position that
  * jumps. Shows nothing while the video loads or when the server can not give one, so the caller
- * keeps its artwork behind it.
+ * keeps its artwork behind it until [onFirstFrame]: a picture narrower than the screen (4:3) would
+ * leave the edges of that artwork on its sides.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -56,7 +58,25 @@ fun TvMusicVideoPlayer(
     playerPosition: () -> Double,
     playing: Boolean,
     holdAt: () -> Double? = { null },
+    onFirstFrame: () -> Unit = {},
     modifier: Modifier = Modifier,
+) {
+    // A new video gets a new player and a new view: one reused from the last video kept its
+    // picture behind the new one, and drew the new one at its size in a corner.
+    key(video.provider, video.itemId) {
+        VideoPicture(video, playerPosition, playing, holdAt, onFirstFrame, modifier)
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun VideoPicture(
+    video: MusicVideo,
+    playerPosition: () -> Double,
+    playing: Boolean,
+    holdAt: () -> Double?,
+    onFirstFrame: () -> Unit,
+    modifier: Modifier,
 ) {
     val context = LocalContext.current
     val musicVideos: TvMusicVideos = koinInject()
@@ -76,6 +96,7 @@ fun TvMusicVideoPlayer(
     val isPlaying by rememberUpdatedState(playing)
     val currentPlayerPosition by rememberUpdatedState(playerPosition)
     val currentHoldAt by rememberUpdatedState(holdAt)
+    val currentOnFirstFrame by rememberUpdatedState(onFirstFrame)
     // where a remuxed stream started in the item: its position counts from there
     var remuxStart by remember { mutableDoubleStateOf(0.0) }
 
@@ -139,6 +160,8 @@ fun TvMusicVideoPlayer(
                     player.setVideoTextureView(texture)
                     player.addListener(
                         object : Player.Listener {
+                            override fun onRenderedFirstFrame() = currentOnFirstFrame()
+
                             override fun onVideoSizeChanged(videoSize: VideoSize) {
                                 if (videoSize.height > 0) {
                                     setAspectRatio(videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height)

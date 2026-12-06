@@ -649,7 +649,9 @@ fun NowPlayingScreen(
     val timelineShown = (controlsVisible && timelineSelected) || seekTarget != null
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (musicVideo != null) {
-            info?.imageUrl?.let {
+            // the artwork waits for the picture, and goes once it shows: around a 4:3 picture it made a frame
+            var pictureShown by remember(musicVideo.provider, musicVideo.itemId) { mutableStateOf(false) }
+            info?.imageUrl?.takeUnless { pictureShown }?.let {
                 AsyncImage(
                     model = it,
                     contentDescription = null,
@@ -671,6 +673,7 @@ fun NowPlayingScreen(
                         ?: queueId?.takeIf(dataSource.positionTracker::isFrozenUntilConfirmed)
                             ?.let(dataSource.positionTracker::effectiveSec)
                 },
+                onFirstFrame = { pictureShown = true },
                 modifier = Modifier.fillMaxSize(),
             )
             // the texts at the bottom stay readable over the picture, only while some are shown
