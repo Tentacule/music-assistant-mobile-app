@@ -72,16 +72,16 @@ import io.music_assistant.client.data.model.client.items.RadioStation
 import io.music_assistant.client.data.model.client.items.Track
 import io.music_assistant.client.settings.ViewMode
 import io.music_assistant.client.ui.compose.common.DataState
-import io.music_assistant.client.ui.compose.common.DisplayString
 import io.music_assistant.client.ui.compose.common.DpadRememberedFocus
 import io.music_assistant.client.ui.compose.common.LocalDpadNavigation
 import io.music_assistant.client.ui.compose.common.NoDpadStateLayer
 import io.music_assistant.client.ui.compose.common.dpadFocusOutline
 import io.music_assistant.client.ui.compose.common.providers.ProviderIconFetcher
-import io.music_assistant.client.ui.compose.common.toDisplayString
 import io.music_assistant.client.ui.compose.grid.GridItem
 import io.music_assistant.client.ui.compose.grid.gridItemMinSize
 import io.music_assistant.client.ui.compose.item.ItemList
+import io.music_assistant.client.ui.utils.DisplayString
+import io.music_assistant.client.ui.utils.toDisplayString
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.action_view_all
 import musicassistantclient.composeapp.generated.resources.cd_view_all
@@ -335,6 +335,7 @@ fun CategoryRow(
                 item = item,
                 viewMode = viewMode,
                 titleMaxLines = 1,
+                navigateToItem = onNavigateClick,
                 onPlayOption = onPlayClick,
                 playlistActions = playlistActions,
                 libraryActions = libraryActions,

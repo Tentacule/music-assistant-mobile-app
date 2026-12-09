@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.VideoType
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.MusicVideo
@@ -40,7 +39,6 @@ import io.music_assistant.client.ui.compose.common.CenteredProgress
 import io.music_assistant.client.ui.compose.common.DataState
 import io.music_assistant.client.ui.compose.common.ToastHost
 import io.music_assistant.client.ui.compose.common.items.MusicVideoWithMenu
-import io.music_assistant.client.ui.compose.common.items.ProvideClickActions
 import io.music_assistant.client.ui.compose.common.rememberToastState
 import io.music_assistant.client.ui.compose.common.viewmodel.ActionsViewModel
 import io.music_assistant.client.ui.compose.grid.gridItemMinSize
@@ -139,25 +137,23 @@ private fun MusicVideoGrid(
     onPlayClick: (MusicVideo, PlayMode) -> Unit,
     actionsViewModel: ActionsViewModel,
 ) {
-    ProvideClickActions(ClickContext.LIBRARY) {
-        LazyVerticalGrid(
-            modifier = Modifier.fillMaxSize(),
-            columns = GridCells.Adaptive(minSize = gridItemMinSize()),
-            contentPadding = contentPadding + PaddingValues(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(videos, key = { "${it.provider}/${it.itemId}" }) { video ->
-                MusicVideoWithMenu(
-                    item = video,
-                    viewMode = ViewMode.GRID,
-                    navigateToItem = onNavigateClick,
-                    onPlayOption = onPlayClick,
-                    playlistActions = actionsViewModel,
-                    libraryActions = actionsViewModel,
-                    providerIconFetcher = null,
-                )
-            }
+    LazyVerticalGrid(
+        modifier = Modifier.fillMaxSize(),
+        columns = GridCells.Adaptive(minSize = gridItemMinSize()),
+        contentPadding = contentPadding + PaddingValues(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items(videos, key = { "${it.provider}/${it.itemId}" }) { video ->
+            MusicVideoWithMenu(
+                item = video,
+                viewMode = ViewMode.GRID,
+                navigateToItem = onNavigateClick,
+                onPlayOption = onPlayClick,
+                playlistActions = actionsViewModel,
+                libraryActions = actionsViewModel,
+                providerIconFetcher = null,
+            )
         }
     }
 }

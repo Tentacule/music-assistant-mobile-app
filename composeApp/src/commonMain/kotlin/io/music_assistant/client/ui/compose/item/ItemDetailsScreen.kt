@@ -60,7 +60,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.music_assistant.client.data.model.client.AlbumGroup
 import io.music_assistant.client.data.model.client.AppMediaItemFixtures
 import io.music_assistant.client.data.model.client.Chapter
-import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.ImageType
 import io.music_assistant.client.data.model.client.MediaType
 import io.music_assistant.client.data.model.client.NewPlaylist
@@ -99,7 +98,6 @@ import io.music_assistant.client.settings.ViewMode
 import io.music_assistant.client.ui.compose.common.CenteredProgress
 import io.music_assistant.client.ui.compose.common.CenteredText
 import io.music_assistant.client.ui.compose.common.DataState
-import io.music_assistant.client.ui.compose.common.DisplayString
 import io.music_assistant.client.ui.compose.common.DpadRememberedFocus
 import io.music_assistant.client.ui.compose.common.ExtractedColors
 import io.music_assistant.client.ui.compose.common.ExtractedColorsSource
@@ -115,6 +113,7 @@ import io.music_assistant.client.ui.compose.common.items.ItemCategory
 import io.music_assistant.client.ui.compose.common.items.ItemSelection
 import io.music_assistant.client.ui.compose.common.items.ItemSortChip
 import io.music_assistant.client.ui.compose.common.items.LibraryActions
+import io.music_assistant.client.ui.compose.common.items.LocalClickContext
 import io.music_assistant.client.ui.compose.common.items.LocalItemSelection
 import io.music_assistant.client.ui.compose.common.items.MediaItemWithMenu
 import io.music_assistant.client.ui.compose.common.items.MusicVideoWithMenu
@@ -122,7 +121,6 @@ import io.music_assistant.client.ui.compose.common.items.PlayHandler
 import io.music_assistant.client.ui.compose.common.items.PlaylistActions
 import io.music_assistant.client.ui.compose.common.items.PodcastEpisodeWithMenu
 import io.music_assistant.client.ui.compose.common.items.ProgressActions
-import io.music_assistant.client.ui.compose.common.items.ProvideClickActions
 import io.music_assistant.client.ui.compose.common.items.RadioWithMenu
 import io.music_assistant.client.ui.compose.common.items.SelectableItems
 import io.music_assistant.client.ui.compose.common.items.SelectionBar
@@ -137,7 +135,6 @@ import io.music_assistant.client.ui.compose.common.providers.providerIconFetcher
 import io.music_assistant.client.ui.compose.common.rememberAnimatedPlayerColors
 import io.music_assistant.client.ui.compose.common.rememberDynamicColorsEnabled
 import io.music_assistant.client.ui.compose.common.rememberExtractedColorsSource
-import io.music_assistant.client.ui.compose.common.toDisplayString
 import io.music_assistant.client.ui.compose.common.viewmodel.ActionsViewModel
 import io.music_assistant.client.ui.compose.grid.gridItemMinSize
 import io.music_assistant.client.ui.compose.home.players.LyricsSheet
@@ -151,6 +148,8 @@ import io.music_assistant.client.ui.compose.nav.TopBarLayout
 import io.music_assistant.client.ui.compose.provider.ProviderViewModel
 import io.music_assistant.client.ui.fullBleed
 import io.music_assistant.client.ui.theme.AppTheme
+import io.music_assistant.client.ui.utils.DisplayString
+import io.music_assistant.client.ui.utils.toDisplayString
 import kotlinx.coroutines.flow.StateFlow
 import musicassistantclient.composeapp.generated.resources.Res
 import musicassistantclient.composeapp.generated.resources.album_disc_header
@@ -196,7 +195,7 @@ fun ItemDetailsScreen(
     providerViewModel: ProviderViewModel,
     onBack: () -> Unit,
     onNavigateToItem: (String, MediaType, String) -> Unit,
-    onNavigateToList: (String, ItemList, ClickContext) -> Unit,
+    onNavigateToList: (String, ItemList) -> Unit,
     contentPadding: PaddingValues,
 ) {
     val state by itemDetailsViewModel.state.collectAsStateWithLifecycle()
@@ -257,7 +256,7 @@ fun ItemDetails(
     viewModeProvider: @Composable (MediaType) -> ViewMode = { ViewMode.LIST },
     onToggleViewMode: (MediaType) -> Unit = {},
     onNavigateToItem: (String, MediaType, String) -> Unit = { _, _, _ -> },
-    onNavigateToList: (String, ItemList, ClickContext) -> Unit = { _, _, _ -> },
+    onNavigateToList: (String, ItemList) -> Unit = { _, _ -> },
     geEditablePlaylists: suspend () -> List<Playlist> = suspend { emptyList() },
     fetchColors: ExtractedColorsSource? = null,
     createPlaylist: suspend (NewPlaylist) -> Playlist? = { null },
@@ -424,7 +423,7 @@ private fun ItemContent(
     item: AppMediaItem,
     state: ItemDetailsViewModel.State,
     onNavigateClick: (AppMediaItem) -> Unit,
-    onNavigateToList: (String, ItemList, ClickContext) -> Unit,
+    onNavigateToList: (String, ItemList) -> Unit,
     onPlayItemClick: (PlayMode) -> Unit,
     onPlayChildClick: PlayHandler<AppMediaItem>,
     onPlayItems: (List<AppMediaItem>, PlayMode) -> Unit,
@@ -531,27 +530,25 @@ private fun ItemContent(
             enter = expandVertically(),
             exit = shrinkVertically(),
         ) {
-            ProvideClickActions(ClickContext.DETAIL) {
-                ItemHeader(
-                    item = item,
-                    colors = colors,
-                    providerIconFetcher = providerIconFetcher,
-                    onPlayClick = onPlayItemClick,
-                    navigateToItem = onNavigateClick,
-                    genres = state.genres,
-                    playableSummary = state.playableSummary,
-                    ownerLine = state.playlistOwnerLine,
-                    // The TV shows the catalog number of the album in the hero.
-                    catalogNumbers = (item as? Album)?.mbAlbumId
-                        ?.takeIf { dpad }
-                        ?.let { state.versionEnrichmentsMap[it]?.catalogNumbers }
-                        .orEmpty(),
-                    providerDetails = providerDetails,
-                    description = description,
-                    onOpenDescription = { showDescription = true },
-                    actions = actions.takeIf { dpad },
-                )
-            }
+            ItemHeader(
+                item = item,
+                colors = colors,
+                providerIconFetcher = providerIconFetcher,
+                onPlayClick = onPlayItemClick,
+                navigateToItem = onNavigateClick,
+                genres = state.genres,
+                playableSummary = state.playableSummary,
+                ownerLine = state.playlistOwnerLine,
+                // The TV shows the catalog number of the album in the hero.
+                catalogNumbers = (item as? Album)?.mbAlbumId
+                    ?.takeIf { dpad }
+                    ?.let { state.versionEnrichmentsMap[it]?.catalogNumbers }
+                    .orEmpty(),
+                providerDetails = providerDetails,
+                description = description,
+                onOpenDescription = { showDescription = true },
+                actions = actions.takeIf { dpad },
+            )
         }
     }
 
@@ -595,23 +592,19 @@ private fun ItemContent(
 
             val gridState = rememberLazyGridState()
             if (item is Artist) {
-                ProvideClickActions(ClickContext.ARTIST) {
-                    ArtistContent(
-                        artist = item,
-                        onNavigateClick = onNavigateClick,
-                        onNavigateToList = { title, itemList ->
-                            onNavigateToList(title, itemList, ClickContext.ARTIST)
-                        },
-                        onPlayChildClick = onPlayChildClick,
-                        playlistActions = playlistActions,
-                        libraryActions = libraryActions,
-                        providerIconFetcher = providerIconFetcher,
-                        contentPadding = contentPadding,
-                        heroSlot = heroSlot,
-                        providerDetails = providerDetails,
-                        controlTint = colors.controlTint,
-                    )
-                }
+                ArtistContent(
+                    artist = item,
+                    onNavigateClick = onNavigateClick,
+                    onNavigateToList = onNavigateToList,
+                    onPlayChildClick = onPlayChildClick,
+                    playlistActions = playlistActions,
+                    libraryActions = libraryActions,
+                    providerIconFetcher = providerIconFetcher,
+                    contentPadding = contentPadding,
+                    heroSlot = heroSlot,
+                    providerDetails = providerDetails,
+                    controlTint = colors.controlTint,
+                )
             } else if (tabs.isEmpty()) {
                 heroSlot()
             } else {
@@ -654,7 +647,7 @@ private fun ItemContent(
                     )
                 } ?: { fullSpanItem(DETAIL_LOADING_KEY) { InlineProgress() } }
                 Box(modifier = Modifier.weight(1f)) {
-                    ProvideClickActions(currentTab?.sortContext?.toClickContext()) {
+                    CompositionLocalProvider(LocalClickContext provides currentTab?.sortContext?.toClickContext()) {
                         DetailGrid(
                             contentPadding = contentPadding,
                             heroSlot = heroSlot,

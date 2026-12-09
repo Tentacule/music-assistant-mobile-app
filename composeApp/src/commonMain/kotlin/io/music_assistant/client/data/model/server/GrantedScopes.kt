@@ -6,6 +6,7 @@ object Scope {
     const val LIBRARY_WRITE = "library.write"
     const val LIBRARY_MANAGE = "library.manage"
     const val QUEUES_CONTROL = "queues.control"
+    const val CONFIG_CORE_READ = "config.core.read"
     const val CONFIG_PLAYERS_WRITE = "config.players.write"
     const val CONFIG_PROVIDERS_READ = "config.providers.read"
     const val CONFIG_CORE_WRITE = "config.core.write"
@@ -36,6 +37,9 @@ data class GrantedScopes(private val scopes: Set<String>) {
 
     /** Server-wide settings: the defaults that every queue follows. */
     val canConfigureCore: Boolean get() = has(Scope.CONFIG_CORE_WRITE)
+
+    /** Playing items and changing queues. */
+    val canControlQueues: Boolean get() = has(Scope.QUEUES_CONTROL)
 
     companion object {
         /** Nothing granted: the state before `auth/scopes` answers, and after it fails. */

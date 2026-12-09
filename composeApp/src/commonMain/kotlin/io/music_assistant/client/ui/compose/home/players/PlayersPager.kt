@@ -136,6 +136,7 @@ import io.music_assistant.client.ui.compose.common.waveformMenuOption
 import io.music_assistant.client.ui.compose.home.CollapsibleQueue
 import io.music_assistant.client.ui.compose.home.HomeScreenViewModel
 import io.music_assistant.client.ui.compose.home.HorizontalPagerIndicator
+import io.music_assistant.client.ui.compose.home.OnQueueViewport
 import io.music_assistant.client.ui.compose.home.Queue
 import io.music_assistant.client.ui.compose.home.players.share.DeviceAudioIcon
 import io.music_assistant.client.ui.compose.home.players.share.SharedDeviceInfo
@@ -146,6 +147,7 @@ import io.music_assistant.client.ui.inactive
 import io.music_assistant.client.ui.utils.FoldRegion
 import io.music_assistant.client.ui.utils.LocalDeviceChrome
 import io.music_assistant.client.ui.utils.WindowClass
+import io.music_assistant.client.utils.KeepScreenOn
 import io.music_assistant.client.utils.conditional
 import io.music_assistant.sendspin.api.PlayerState
 import kotlinx.coroutines.flow.Flow
@@ -283,11 +285,19 @@ fun PlayersPager(
         // resolves the request against the newest player data and clears it once the player or
         // the track it names is gone.
         var dialogRequest by remember { mutableStateOf<PlayerDialogRequest?>(null) }
+        // Keeps the screen on with the expanded player. One flag for the pager, so a swipe to
+        // another player keeps it. The collapse resets it, and the `expanded` guard below drops
+        // the lock in the same frame, so the lock can never outlive the expanded player.
+        var keepScreenOn by remember { mutableStateOf(false) }
         // Only the expanded player has the lyrics button. Lyrics beside the player close with it, so a
         // later fold or rotation cannot show them in a sheet over the collapsed player.
         LaunchedEffect(expanded) {
-            if (!expanded && dialogRequest is PlayerDialogRequest.Lyrics) dialogRequest = null
+            if (!expanded) {
+                keepScreenOn = false
+                if (dialogRequest is PlayerDialogRequest.Lyrics) dialogRequest = null
+            }
         }
+        KeepScreenOn(enabled = expanded && keepScreenOn)
         PlayerDialogHost(
             request = dialogRequest,
             players = playerDataList,
@@ -295,6 +305,7 @@ fun PlayersPager(
             dspSettingsViewModel = dspSettingsViewModel,
             providerViewModel = providerViewModel,
             playlistActions = actionsViewModel,
+            onKeepScreenOn = { keepScreenOn = true },
             onNavigateToItem = {
                 navigateToItem(it)
                 onClose()
@@ -402,6 +413,16 @@ fun PlayersPager(
                 val onSleepTimerButton: () -> Unit = remember(playerId) {
                     {
                         dialogRequest = PlayerDialogRequest.SleepTimer(playerId)
+                    }
+                }
+                // Turning on goes through the warning dialog; turning off is immediate.
+                val onToggleKeepScreenOn: (Boolean) -> Unit = remember(playerId) {
+                    {
+                        if (it) {
+                            keepScreenOn = false
+                        } else {
+                            dialogRequest = PlayerDialogRequest.KeepScreenOn(playerId)
+                        }
                     }
                 }
                 val onAnnounceButton: () -> Unit = remember(playerId) {
@@ -537,6 +558,8 @@ fun PlayersPager(
                                     !player.player.isGroup && grantedScopes.canConfigurePlayers
                                 },
                                 onSleepTimerButton = onSleepTimerButton.takeIf { sleepTimerSupported },
+                                keepScreenOn = keepScreenOn,
+                                onToggleKeepScreenOn = onToggleKeepScreenOn,
                                 repeatLocksAutoplay = repeatLocksAutoplay,
                                 // Voice is never offered for the phone's own player, so it alone can't show the entry.
                                 onAnnounceButton = onAnnounceButton.takeIf {
@@ -560,6 +583,7 @@ fun PlayersPager(
                                     streamFavoriteSupported && player.hasFavoritableStreamTrack(),
                                 onClose = onClose,
                                 queueAction = { homeScreenViewModel.queueAction(it) },
+                                onQueueViewport = homeScreenViewModel::onQueueViewport,
                                 allPlayers = playerDataList,
                                 moveToPlayer = moveToPlayer,
                                 isWideScreen = isWideScreen,
@@ -677,6 +701,8 @@ private fun ExpandedPlayerPage(
     onGroup: () -> Unit,
     onDspButton: (() -> Unit)?,
     onSleepTimerButton: (() -> Unit)?,
+    keepScreenOn: Boolean = false,
+    onToggleKeepScreenOn: (current: Boolean) -> Unit = {},
     repeatLocksAutoplay: Boolean,
     onAnnounceButton: (() -> Unit)?,
     onAmbientSoundButton: (() -> Unit)?,
@@ -692,6 +718,7 @@ private fun ExpandedPlayerPage(
     canFavoriteStream: Boolean = false,
     onClose: () -> Unit,
     queueAction: (QueueAction) -> Unit,
+    onQueueViewport: OnQueueViewport = { _, _ -> },
     allPlayers: List<PlayerData>,
     moveToPlayer: (String) -> Unit,
     isWideScreen: Boolean,
@@ -769,6 +796,7 @@ private fun ExpandedPlayerPage(
                         isCurrentPage = isCurrentPage,
                         contentPadding = contentPadding,
                         queueAction = queueAction,
+                        onViewport = onQueueViewport,
                         onAddToPlaylist = onAddToPlaylist,
                         livePositionFlow = livePositionFlow,
                         onChapterClick = { chapter ->
@@ -842,6 +870,8 @@ private fun ExpandedPlayerPage(
                 onToggleCrossfade = { current ->
                     playerAction(player, PlayerAction.ToggleCrossfade(current = current))
                 },
+                keepScreenOn = keepScreenOn,
+                onToggleKeepScreenOn = onToggleKeepScreenOn,
             )
 
             AnimatedVisibility(
@@ -1100,6 +1130,7 @@ private fun ExpandedPlayerPage(
                             onQueueExpandedSwitch = { onExpandQueue(!isQueueExpanded) },
                             onGoToLibrary = onClose,
                             queueAction = queueAction,
+                            onViewport = onQueueViewport,
                             tint = colors.controlTint,
                             isCurrentPage = isCurrentPage,
                             contentPadding = contentPadding,
@@ -1125,6 +1156,7 @@ private fun ExpandedPlayerPage(
                         isCurrentPage = isCurrentPage,
                         contentPadding = contentPadding,
                         queueAction = queueAction,
+                        onViewport = onQueueViewport,
                         onAddToPlaylist = onAddToPlaylist,
                         livePositionFlow = livePositionFlow,
                         onChapterClick = { chapter ->
@@ -1164,7 +1196,7 @@ private fun PlayerOverflowMenu(
     val queueData = currentPlayer.queue as? DataState.Data
     val queueInfo = queueData?.data?.info
     val queueId = queueInfo?.id
-    val queueHasItems = !(queueData?.data?.items as? DataState.Data)?.data.isNullOrEmpty()
+    val queueHasItems = queueData?.data?.items?.isEmpty == false
     val queueOptions = if (queueId != null && queueHasItems) {
         buildList {
             add(

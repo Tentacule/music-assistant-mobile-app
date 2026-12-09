@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.TablerIcons
 import compose.icons.tablericons.GripVertical
-import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.Shortcut
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.nav.BackHandler
@@ -60,14 +59,13 @@ import io.music_assistant.client.ui.compose.common.LocalDpadNavigation
 import io.music_assistant.client.ui.compose.common.UnsupportedInstallCard
 import io.music_assistant.client.ui.compose.common.items.CategoryRow
 import io.music_assistant.client.ui.compose.common.items.ItemCategory
-import io.music_assistant.client.ui.compose.common.items.ProvideClickActions
 import io.music_assistant.client.ui.compose.common.items.lazyListKey
 import io.music_assistant.client.ui.compose.common.moveToEnabledBoundary
 import io.music_assistant.client.ui.compose.common.moveWithinEnabled
 import io.music_assistant.client.ui.compose.common.providers.ProviderIconFetcher
-import io.music_assistant.client.ui.compose.common.toDisplayString
 import io.music_assistant.client.ui.compose.common.viewmodel.ActionsViewModel
 import io.music_assistant.client.ui.compose.nav.TopBarLayout
+import io.music_assistant.client.ui.utils.toDisplayString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import musicassistantclient.composeapp.generated.resources.Res
@@ -195,97 +193,95 @@ fun HomeScreen(
                 )
             }
 
-            ProvideClickActions(ClickContext.HOME) {
-                LazyColumn(
-                    modifier = Modifier.testTag(HomeScreenSemantics.LIST_TAG),
-                    state = state.lazyListState,
-                    contentPadding = contentPadding,
-                ) {
-                    // Hidden in edit mode: the reorder callback uses list indices of the rows only.
-                    unsupportedInstallServerId?.takeIf { !editMode }?.let { serverId ->
-                        item(key = UNSUPPORTED_INSTALL_KEY) {
-                            UnsupportedInstallCard(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                onOpenSettings = onOpenSettings,
-                                onDismiss = { homeScreenViewModel.dismissUnsupportedInstall(serverId) },
-                            )
-                        }
+            LazyColumn(
+                modifier = Modifier.testTag(HomeScreenSemantics.LIST_TAG),
+                state = state.lazyListState,
+                contentPadding = contentPadding,
+            ) {
+                // Hidden in edit mode: the reorder callback uses list indices of the rows only.
+                unsupportedInstallServerId?.takeIf { !editMode }?.let { serverId ->
+                    item(key = UNSUPPORTED_INSTALL_KEY) {
+                        UnsupportedInstallCard(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            onOpenSettings = onOpenSettings,
+                            onDismiss = { homeScreenViewModel.dismissUnsupportedInstall(serverId) },
+                        )
                     }
-                    items(
-                        items = displayedData,
-                        key = { it.category.lazyListKey },
-                    ) { homeRow ->
-                        val enabled = enabledByKey[homeRow.category.lazyListKey] ?: true
-                        if (editMode && dpad) {
-                            HomeRowDpadEditor(
-                                title = homeRow.category.title.string(),
-                                enabled = enabled,
-                                onToggle = {
-                                    // Keep at least one row visible, as the phone's switch does.
-                                    if (!enabled || enabledCount > 1) {
-                                        changeRowsInPlace { moveToEnabledBoundary(items, homeRow, !enabled) }
-                                    }
-                                },
-                                onMoveUp = { changeRowsInPlace { moveWithinEnabled(items, homeRow, -1) } },
-                                onMoveDown = { changeRowsInPlace { moveWithinEnabled(items, homeRow, 1) } },
-                                onFocused = { focusedRow.value = homeRow.category.lazyListKey },
-                            )
-                        } else if (editMode) {
-                            ReorderableItem(reorderableState, key = homeRow.category.lazyListKey) {
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    rowContent(homeRow)
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .background(
-                                                MaterialTheme.colorScheme.background.copy(
-                                                    alpha = if (enabled) 0.60f else 0.80f,
-                                                ),
-                                            )
-                                            .pointerInput(Unit) {
-                                                // Swallow taps & long-presses on the row;
-                                                // vertical drags pass through so the
-                                                // LazyColumn can still scroll.
-                                                detectTapGestures(onTap = {}, onLongPress = {})
-                                            },
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .align(Alignment.CenterEnd)
-                                            .padding(end = 16.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        // Keep at least one row visible: block disabling the last enabled one.
-                                        Switch(
-                                            checked = enabled,
-                                            enabled = !enabled || enabledCount > 1,
-                                            onCheckedChange = { newEnabled ->
-                                                items =
-                                                    moveToEnabledBoundary(
-                                                        items,
-                                                        homeRow,
-                                                        newEnabled,
-                                                    )
-                                            },
+                }
+                items(
+                    items = displayedData,
+                    key = { it.category.lazyListKey },
+                ) { homeRow ->
+                    val enabled = enabledByKey[homeRow.category.lazyListKey] ?: true
+                    if (editMode && dpad) {
+                        HomeRowDpadEditor(
+                            title = homeRow.category.title.string(),
+                            enabled = enabled,
+                            onToggle = {
+                                // Keep at least one row visible, as the phone's switch does.
+                                if (!enabled || enabledCount > 1) {
+                                    changeRowsInPlace { moveToEnabledBoundary(items, homeRow, !enabled) }
+                                }
+                            },
+                            onMoveUp = { changeRowsInPlace { moveWithinEnabled(items, homeRow, -1) } },
+                            onMoveDown = { changeRowsInPlace { moveWithinEnabled(items, homeRow, 1) } },
+                            onFocused = { focusedRow.value = homeRow.category.lazyListKey },
+                        )
+                    } else if (editMode) {
+                        ReorderableItem(reorderableState, key = homeRow.category.lazyListKey) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                rowContent(homeRow)
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .background(
+                                            MaterialTheme.colorScheme.background.copy(
+                                                alpha = if (enabled) 0.60f else 0.80f,
+                                            ),
                                         )
-                                        Icon(
-                                            modifier = Modifier
-                                                .padding(start = 12.dp)
-                                                .then(
-                                                    if (enabled) Modifier.draggableHandle() else Modifier,
+                                        .pointerInput(Unit) {
+                                            // Swallow taps & long-presses on the row;
+                                            // vertical drags pass through so the
+                                            // LazyColumn can still scroll.
+                                            detectTapGestures(onTap = {}, onLongPress = {})
+                                        },
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    // Keep at least one row visible: block disabling the last enabled one.
+                                    Switch(
+                                        checked = enabled,
+                                        enabled = !enabled || enabledCount > 1,
+                                        onCheckedChange = { newEnabled ->
+                                            items =
+                                                moveToEnabledBoundary(
+                                                    items,
+                                                    homeRow,
+                                                    newEnabled,
                                                 )
-                                                .alpha(if (enabled) 1f else 0.3f)
-                                                .size(24.dp),
-                                            imageVector = TablerIcons.GripVertical,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.secondary,
-                                        )
-                                    }
+                                        },
+                                    )
+                                    Icon(
+                                        modifier = Modifier
+                                            .padding(start = 12.dp)
+                                            .then(
+                                                if (enabled) Modifier.draggableHandle() else Modifier,
+                                            )
+                                            .alpha(if (enabled) 1f else 0.3f)
+                                            .size(24.dp),
+                                        imageVector = TablerIcons.GripVertical,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                    )
                                 }
                             }
-                        } else {
-                            rowContent(homeRow)
                         }
+                    } else {
+                        rowContent(homeRow)
                     }
                 }
             }

@@ -18,6 +18,8 @@ import io.music_assistant.sendspin.api.SourceDialect
 import io.music_assistant.sendspin.api.SourceSignal
 import io.music_assistant.sendspin.api.SourceStatus
 import io.music_assistant.sendspin.api.StopCause
+import io.music_assistant.sendspin.api.VolumeControl
+import io.music_assistant.sendspin.api.VolumeLevel
 import io.music_assistant.sendspin.api.WarningCode
 import io.music_assistant.sendspin.api.WireVersion
 import io.music_assistant.sendspin.api.advertisedFormats
@@ -48,6 +50,8 @@ import io.music_assistant.sendspin.wire.ClientStateMessage
 import io.music_assistant.sendspin.wire.ClientStatePayload
 import io.music_assistant.sendspin.wire.EncryptedDeviceInfo
 import io.music_assistant.sendspin.wire.GoodbyeReason
+import io.music_assistant.sendspin.wire.PlayerCommand
+import io.music_assistant.sendspin.wire.PlayerCommandObject
 import io.music_assistant.sendspin.wire.PlayerStateObject
 import io.music_assistant.sendspin.wire.PlayerStateValue
 import io.music_assistant.sendspin.wire.PlayerSupport
@@ -140,6 +144,7 @@ internal class SendspinPlayerImpl(
         val sampleRates: SampleRateRange,
         val bufferSeconds: Int,
         val source: SourceConfig?,
+        val volume: VolumeControl?,
     ) {
         fun formats(supports: (AudioCodec) -> Boolean) = advertisedFormats(codecs, bitDepth, sampleRates, supports)
     }
@@ -227,11 +232,13 @@ internal class SendspinPlayerImpl(
                         it.bufferSeconds,
                         // The 9.x wire has a different, older source role.
                         it.source.takeIf { _ -> it.endpoint.wire == WireVersion.SPEC_1_0 },
+                        it.volume,
                     )
                 }
                 .distinctUntilChanged()
                 .collectLatest { key ->
                     pipeline.capacityBytes = key.capacityBytes()
+                    session.volume = key.volume
                     session.source.value = key.source?.let { source ->
                         SourceStreamer(
                             source,
@@ -277,13 +284,19 @@ internal class SendspinPlayerImpl(
         /** The source role of the current connection key, set before its supervisor runs. */
         val source = MutableStateFlow<SourceStreamer?>(null)
 
+        /**
+         * The output level of the current connection key, set before its supervisor runs. Null
+         * accepts no player command, and the player reports no level.
+         */
+        var volume: VolumeControl? = null
+
         fun sessionConfig(key: ConnectionKey) = SessionConfig(
             wire = key.endpoint.wire,
             deviceName = key.deviceName,
             playerSupport = PlayerSupport(
                 supportedFormats = key.formats(deps.decoders::supports).map(WireAudioFormat::from),
                 bufferCapacity = key.capacityBytes(),
-                supportedCommands = emptyList(),
+                supportedCommands = key.volume?.let { PlayerCommand.VOLUME_COMMANDS } ?: emptyList(),
             ),
             deviceInfo = with(deps.deviceInfo) {
                 EncryptedDeviceInfo(
@@ -321,13 +334,33 @@ internal class SendspinPlayerImpl(
                 is ServerMessage.StreamEnd -> pipeline.apply(StreamLifecycle.onEnd(pipeline.phase))
                 is ServerMessage.StreamClear ->
                     pipeline.apply(StreamLifecycle.onClear(pipeline.phase, message.fromTimestampMicros))
-                is ServerMessage.Command -> message.source?.let { command -> source.value?.onCommand(command) }
-                    ?: logger.d { "Ignoring a command for the player role" }
+                is ServerMessage.Command -> {
+                    message.source?.let { command -> source.value?.onCommand(command) }
+                    message.player?.let(::onPlayerCommand)
+                }
                 else -> logger.d { "Ignoring ${message::class.simpleName}" }
             }
         }
 
         override fun onAudio(chunk: AudioChunk) = pipeline.onAudio(chunk)
+
+        /**
+         * The spec has the client ignore a command that it did not offer. The new level reaches the
+         * server in `client/state`, from [VolumeControl.levels], so a command has no reply.
+         */
+        private fun onPlayerCommand(command: PlayerCommandObject) {
+            val control = volume ?: run {
+                logger.d { "Ignoring the player command ${command.command}: none is offered" }
+                return
+            }
+            when (command.command) {
+                PlayerCommandObject.VOLUME -> command.volume?.let { control.setVolume(it.coerceIn(0, MAX_VOLUME)) }
+                PlayerCommandObject.MUTE -> command.mute?.let(control::setMuted)
+                else -> null
+            } ?: logger.d { "Ignoring the player command ${command.command}" }
+        }
+
+        private fun levels(): Flow<VolumeLevel?> = volume?.levels()?.distinctUntilChanged() ?: flowOf(null)
 
         /** Per attempt: clock probes (also liveness), state reports, and the clock-quality watch. */
         suspend fun companion(scope: CoroutineScope, session: NoiseSession) {
@@ -342,49 +375,62 @@ internal class SendspinPlayerImpl(
             WireVersion.SPEC_1_0 -> reportSpecState(session)
         }
 
-        /** 9.x wire: `synchronized` once after activation, then every 2 s while playing. */
-        private suspend fun reportLegacyState(session: NoiseSession) {
-            val json = WireCodec.encode(
+        /**
+         * 9.x wire: `synchronized` once after activation, then every 2 s while playing. With a
+         * [volume], each level change also sends the state at once.
+         */
+        private suspend fun reportLegacyState(session: NoiseSession) = coroutineScope {
+            val level = MutableStateFlow<VolumeLevel?>(null)
+            fun json() = WireCodec.encode(
                 ClientStateMessage(
                     payload = ClientStatePayload(
-                        PlayerStateObject.legacy(PlayerStateValue.SYNCHRONIZED),
+                        PlayerStateObject.legacy(PlayerStateValue.SYNCHRONIZED, level.value),
                         available = true,
                     ),
                 ),
             )
-            session.send(json) // first send waits for activation
+            // The first send waits for activation; the first level comes at once, so it carries it.
+            launch {
+                levels().collect {
+                    level.value = it
+                    session.send(json())
+                }
+            }
             while (true) {
                 delay(STATE_REPORT_MILLIS)
-                if (pipeline.phase == StreamPhase.Playing) session.send(json)
+                if (pipeline.phase == StreamPhase.Playing) session.send(json())
             }
         }
 
         /**
          * Spec 1.0.0-rc1: `available` only once the time filter has converged (the
          * server starts no stream before it), then again on every change of the delay, of
-         * [LocalPlayerConfig.minBufferMs] or of the source signal. The first report of a
-         * connection always says `present`. The reported
-         * delay is informational for the server's send-ahead; the scheduler still applies
-         * the signed [LocalPlayerConfig.userDelayMs] itself.
+         * [LocalPlayerConfig.minBufferMs], of the source signal or of the output level. The first
+         * report of a connection always says `present`. The reported delay is informational for
+         * the server's send-ahead; the scheduler still applies the signed
+         * [LocalPlayerConfig.userDelayMs] itself.
          */
         @OptIn(ExperimentalCoroutinesApi::class)
         private suspend fun reportSpecState(session: NoiseSession) {
             while (!clockSync.isConverged) delay(CLOCK_POLL_MILLIS)
             val timing = config.filterNotNull().map { it.userDelayMs to it.minBufferMs }
             val signals = source.flatMapLatest { it?.signal ?: flowOf(null) }
-            combine(timing, signals) { (delayMs, minBufferMs), signal -> Triple(delayMs, minBufferMs, signal) }
+            combine(timing, signals, levels()) { (delayMs, minBufferMs), signal, level ->
+                SpecState(delayMs, minBufferMs, signal, level)
+            }
                 .distinctUntilChanged()
-                .collect { (delayMs, minBufferMs, signal) ->
+                .collect { state ->
                     session.send(
                         WireCodec.encode(
                             ClientStateMessage(
                                 payload = ClientStatePayload(
                                     player = PlayerStateObject.spec(
-                                        outputDelayMs = delayMs.coerceIn(0, MAX_OUTPUT_DELAY_MS),
+                                        outputDelayMs = state.delayMs.coerceIn(0, MAX_OUTPUT_DELAY_MS),
                                         requiredLeadTimeMs = REQUIRED_LEAD_TIME_MS,
-                                        minBufferMs = minBufferMs.coerceIn(0, MAX_TIMING_PARAMETER_MS),
+                                        minBufferMs = state.minBufferMs.coerceIn(0, MAX_TIMING_PARAMETER_MS),
+                                        level = state.level,
                                     ),
-                                    source = signal?.let(::sourceStateOf),
+                                    source = state.signal?.let(::sourceStateOf),
                                     available = true,
                                 ),
                             ),
@@ -494,5 +540,16 @@ internal class SendspinPlayerImpl(
 
         /** Spec range of `required_lead_time_ms` and `min_buffer_ms`. */
         const val MAX_TIMING_PARAMETER_MS = 30_000
+
+        /** Spec range of `volume`: 0 to 100. */
+        const val MAX_VOLUME = 100
     }
 }
+
+/** The fields of a spec `client/state` that change: a change of one sends the state again. */
+private data class SpecState(
+    val delayMs: Int,
+    val minBufferMs: Int,
+    val signal: SourceSignal?,
+    val level: VolumeLevel?,
+)

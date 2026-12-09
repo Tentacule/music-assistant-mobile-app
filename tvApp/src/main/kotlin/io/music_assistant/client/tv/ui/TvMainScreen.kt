@@ -44,7 +44,6 @@ import co.touchlab.kermit.Logger
 import io.music_assistant.client.api.ErrorMessageBus
 import io.music_assistant.client.api.ServiceClient
 import io.music_assistant.client.data.MainDataSource
-import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.MediaType
 import io.music_assistant.client.data.model.client.PlayerData
 import io.music_assistant.client.data.model.client.QueueOption
@@ -117,7 +116,6 @@ private sealed interface TvRoute : NavKey {
     data class ItemPage(
         val title: String,
         val itemList: ItemList,
-        val clickContext: ClickContext,
         val id: Long = nextRouteId(),
     ) : TvRoute
 }
@@ -170,7 +168,7 @@ fun TvMainScreen(openSettings: () -> Unit, openAccounts: () -> Unit) {
     var pendingPlayerSwitch by remember { mutableStateOf<PlayerData?>(null) }
     // Traces the queue's size as playback goes, to see the server top a smart mix or autoplay queue
     // up (it does when fewer than 5 tracks remain after the current one).
-    val queueSize = activePlayer?.queueItems?.size
+    val queueSize = activePlayer?.queueItems?.itemCount
     val queueIndex = activePlayer?.queueInfo?.currentIndex
     LaunchedEffect(queueSize, queueIndex) {
         val info = activePlayer?.queueInfo ?: return@LaunchedEffect
@@ -497,8 +495,8 @@ fun TvMainScreen(openSettings: () -> Unit, openAccounts: () -> Unit) {
                                     onNavigateToItem = { id, type, provider ->
                                         backStack += TvRoute.ItemDetails(id, type, provider)
                                     },
-                                    onNavigateToList = { title, itemList, clickContext ->
-                                        backStack += TvRoute.ItemPage(title, itemList, clickContext)
+                                    onNavigateToList = { title, itemList ->
+                                        backStack += TvRoute.ItemPage(title, itemList)
                                     },
                                     contentPadding = padding,
                                 )
@@ -518,7 +516,6 @@ fun TvMainScreen(openSettings: () -> Unit, openAccounts: () -> Unit) {
                                     onNavigateClick = ::navigateToItem,
                                     onBack = onBack,
                                     contentPadding = padding,
-                                    clickContext = route.clickContext,
                                 )
                             }
                         }
@@ -561,7 +558,7 @@ fun TvMainScreen(openSettings: () -> Unit, openAccounts: () -> Unit) {
                 players = playersData?.playerData.orEmpty(),
                 selectedPlayerId = selectedPlayer?.playerId,
                 onPick = { newPlayer ->
-                    val queueNonEmpty = activePlayer?.queueItems?.isNotEmpty() == true
+                    val queueNonEmpty = activePlayer?.queueItems?.isEmpty == false
                     val isNewPlayer = newPlayer.playerId != activePlayer?.playerId
                     if (queueNonEmpty && isNewPlayer) {
                         pendingPlayerSwitch = newPlayer

@@ -39,7 +39,7 @@ import androidx.tv.material3.Text as TvText
 import io.music_assistant.client.ui.compose.common.ProvideDislikeSupport
 import io.music_assistant.client.ui.compose.common.ProvideGrantedScopes
 import io.music_assistant.client.ui.compose.common.ProvidePlayMediaSupport
-import io.music_assistant.client.ui.compose.common.items.ProvideClickActionPrefs
+import io.music_assistant.client.ui.compose.common.ProvideTapSettings
 import io.music_assistant.client.utils.AuthProcessState
 import io.music_assistant.client.utils.DataConnectionState
 import io.music_assistant.client.utils.SessionState
@@ -61,7 +61,7 @@ fun TvApp() {
                 ProvideGrantedScopes {
                     ProvideDislikeSupport {
                         ProvidePlayMediaSupport {
-                            ProvideClickActionPrefs {
+                            ProvideTapSettings {
                                 TvRoot()
                             }
                         }

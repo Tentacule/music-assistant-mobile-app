@@ -26,7 +26,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.music_assistant.client.data.model.client.clickKind
+import io.music_assistant.client.data.model.client.QueueOption
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.MusicVideo
 import io.music_assistant.client.data.model.client.items.PlayableItem
@@ -39,6 +39,8 @@ import io.music_assistant.client.ui.compose.common.ConfirmationDialog
 import io.music_assistant.client.ui.compose.common.LocalDislikeSupported
 import io.music_assistant.client.ui.compose.common.LocalDpadNavigation
 import io.music_assistant.client.ui.compose.common.LocalGrantedScopes
+import io.music_assistant.client.ui.compose.common.LocalPlayMediaSupport
+import io.music_assistant.client.ui.compose.common.LocalTapSettings
 import io.music_assistant.client.ui.compose.common.MenuItem
 import io.music_assistant.client.ui.compose.common.RemoveFromLibraryConfirmationDialog
 import io.music_assistant.client.ui.compose.common.providers.ProviderIconFetcher
@@ -239,7 +241,8 @@ fun <T> LiveStreamWithMenu(
 private class SelectionMark(val selected: Boolean, val onToggle: () -> Unit)
 
 /**
- * Playable item with a long-press dropdown menu. Default click plays the item now.
+ * Playable item with a long-press dropdown menu. A tap plays or opens the item as the
+ * [LocalTapSettings] say; a tap on an item that cannot play opens the menu.
  * Where the screen provides an [ItemSelection] that can select the item, the menu starts with
  * "Select multiple". While the selection is active, a tap toggles the item and a long press does
  * nothing.
@@ -263,14 +266,13 @@ private fun <T> PlayableItemWithMenu(
 ) where T : PlayableItem, T : AppMediaItem {
     var expandedItemId by remember { mutableStateOf<String?>(null) }
     var showPlaylistDialog by rememberSaveable { mutableStateOf(false) }
-    var showCustomizeDialog by rememberSaveable { mutableStateOf(false) }
     var showRemoveConfirmation by remember { mutableStateOf(false) }
     var showRemovePlaylistConfirmation by remember { mutableStateOf(false) }
 
-    // The tap action for this item's (kind, context) pair (PLAY_NOW outside customizable
-    // screens). Null when the item isn't playable — then a tap opens the menu instead.
-    val clickActionConfig = LocalClickActionConfig.current
-    val effectiveDefault = clickActionConfig.effectiveActionFor(item)
+    val clickContext = LocalClickContext.current
+    // A type without a click action plays now.
+    val tapAction = LocalTapSettings.current.tapActionFor(item, clickContext, LocalDpadNavigation.current)
+        ?: TapAction.Play(PlayMode(QueueOption.REPLACE))
 
     // While a selection is active, a row that it cannot select ignores taps and long presses too.
     val selection = LocalItemSelection.current
@@ -281,16 +283,14 @@ private fun <T> PlayableItemWithMenu(
 
     val actions = resolveLongClickActions(
         item = item,
-        clickContext = clickActionConfig.context,
+        clickContext = clickContext,
         canEditLibrary = LocalGrantedScopes.current.canEditLibrary,
         dislikeSupported = LocalDislikeSupported.current,
         librarySupported = true,
         canAddToPlaylist = playlistActions != null && item.supportsAddToPlaylist,
         canRemoveFromPlaylist = onRemoveFromPlaylist != null,
         progressSupported = progressActions != null && item is PodcastEpisode,
-        playMediaSupport = clickActionConfig.playMediaSupport,
-        defaultAction = effectiveDefault,
-        customizationAllowed = true,
+        playMediaSupport = LocalPlayMediaSupport.current,
     )
 
     // Built outside the DropdownMenu so the multi-artist chooser dialog survives its dismissal.
@@ -298,13 +298,17 @@ private fun <T> PlayableItemWithMenu(
         ?.let { item.navigationOptions(it, containerItem) }
         ?: emptyList()
 
-    val runPlayAction: (ItemAction) -> Unit = { action ->
-        action.toPlayMode()?.let { onPlayOption(item, it) }
-    }
-
     // Non-playable items keep the long-press menu (favorite, library, …) but can't be played:
     // dim them and route a tap to the menu instead of starting playback.
     val playable = item.isPlayable
+    val openMenu = { expandedItemId = item.itemId }
+    val onTap: () -> Unit = {
+        when {
+            !playable -> openMenu()
+            tapAction is TapAction.Play -> onPlayOption(item, tapAction.mode)
+            else -> navigateToItem?.invoke(item) ?: openMenu()
+        }
+    }
     val selectedBackground = MaterialTheme.colorScheme.secondaryContainer
     Box(
         modifier = modifier.then(
@@ -324,9 +328,8 @@ private fun <T> PlayableItemWithMenu(
         itemComposable(
             Modifier.align(Alignment.Center)
                 .then(if (playable) Modifier else Modifier.alpha(DISABLED_ITEM_ALPHA)),
-            selectionMark?.let { mark -> { _: T -> mark.onToggle() } }
-                ?: { effectiveDefault?.let(runPlayAction) ?: run { expandedItemId = item.itemId } },
-            selectionMark?.let { { _: T -> } } ?: { expandedItemId = item.itemId },
+            selectionMark?.let { mark -> { _: T -> mark.onToggle() } } ?: { onTap() },
+            selectionMark?.let { { _: T -> } } ?: { openMenu() },
         )
         DropdownMenu(
             modifier = Modifier.semantics {
@@ -347,7 +350,7 @@ private fun <T> PlayableItemWithMenu(
                 )
                 HorizontalDivider()
             }
-            ItemActionMenuItems(clickActionConfig.context, actions, defaultAction = effectiveDefault) { action ->
+            ItemActionMenuItems(clickContext, actions) { action ->
                 expandedItemId = null
                 when (action) {
                     is ItemAction.Play,
@@ -355,7 +358,7 @@ private fun <T> PlayableItemWithMenu(
                     ItemAction.PlayFromHere,
                     ItemAction.PlayShuffled,
                     ItemAction.PlayFromBeginning,
-                    -> runPlayAction(action)
+                    -> action.toPlayMode()?.let { onPlayOption(item, it) }
                     ItemAction.AddToLibrary -> libraryActions.onLibraryClick(item)
                     ItemAction.RemoveFromLibrary -> showRemoveConfirmation = true
 
@@ -365,7 +368,6 @@ private fun <T> PlayableItemWithMenu(
                     ItemAction.RemoveFromPlaylist -> showRemovePlaylistConfirmation = true
                     ItemAction.MarkPlayed -> progressActions?.onMarkPlayed(item)
                     ItemAction.MarkUnplayed -> progressActions?.onMarkUnplayed(item)
-                    ItemAction.Customize -> showCustomizeDialog = true
                 }
             }
             navOptions.forEach { it.MenuItem(onClose = { expandedItemId = null }) }
@@ -377,15 +379,6 @@ private fun <T> PlayableItemWithMenu(
                 playlistActions = playlistActions,
                 onDismiss = { showPlaylistDialog = false },
             )
-        }
-
-        if (showCustomizeDialog) {
-            item.clickKind(LocalDpadNavigation.current)?.let { kind ->
-                DefaultClickActionsDialog(
-                    itemKind = kind,
-                    onDismiss = { showCustomizeDialog = false },
-                )
-            }
         }
 
         if (showRemoveConfirmation) {

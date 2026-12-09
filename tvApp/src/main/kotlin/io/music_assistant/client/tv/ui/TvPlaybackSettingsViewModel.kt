@@ -90,7 +90,7 @@ class TvPlaybackSettingsViewModel(private val client: ServiceClient) : ViewModel
 
     private fun TvConfigSource.readRequest(): Request = when (this) {
         is TvConfigSource.Queue -> Request.Config.queue(queueId)
-        is TvConfigSource.Core -> Request.Config.core(domain)
+        is TvConfigSource.Core -> Request.Config.coreGet(domain)
     }
 
     private fun TvConfigSource.saveRequest(key: String, value: JsonElement): Request = when (this) {

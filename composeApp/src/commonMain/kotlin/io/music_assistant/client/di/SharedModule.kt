@@ -80,16 +80,19 @@ import io.music_assistant.client.ui.compose.provider.ProviderViewModel
 import io.music_assistant.client.ui.compose.search.SearchViewModel
 import io.music_assistant.client.ui.compose.settings.CarActionsViewModel
 import io.music_assistant.client.ui.compose.settings.CarDspViewModel
-import io.music_assistant.client.ui.compose.settings.DefaultClickActionsViewModel
 import io.music_assistant.client.ui.compose.settings.LogsViewModel
 import io.music_assistant.client.ui.compose.settings.SendspinSettingsViewModel
 import io.music_assistant.client.ui.compose.settings.SettingsViewModel
+import io.music_assistant.client.ui.compose.settings.TapSettingsViewModel
 import io.music_assistant.client.ui.theme.ThemeViewModel
 import io.music_assistant.client.utils.HasConnectionData
 import io.music_assistant.client.utils.LocalNetworkPermissionGate
 import io.music_assistant.client.utils.NetworkMonitor
 import io.music_assistant.client.utils.appVersion
 import io.music_assistant.client.utils.currentTimeMillis
+import io.music_assistant.client.utils.mainDispatcher
+import io.music_assistant.client.watchlink.WatchConfigPublisher
+import io.music_assistant.client.watchlink.WatchLink
 import io.music_assistant.sendspin.api.SendspinKeyStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -162,6 +165,16 @@ fun sharedModule(
                 get(),
             )
         }  // Eager - needs to start monitoring immediately
+        // Eager - sends the server and token to the paired watch from the first session on.
+        // Android binds WearDataLayerLink. iOS binds no WatchLink until the watchOS PR adds
+        // WatchConnectivityLink, so it falls back to a no-op and starts no watch link here.
+        single(createdAtStart = true) {
+            WatchConfigPublisher(
+                sessionState = get<ServiceClient>().sessionState,
+                link = getOrNull<WatchLink>() ?: WatchLink {},
+                scope = CoroutineScope(SupervisorJob() + mainDispatcher),
+            )
+        }
         // Expose the AuthCoordinator surface for viewmodels; same singleton instance.
         single<AuthCoordinator> { get<AuthenticationManager>() }
         single { MediaSessionBridge() }
@@ -183,7 +196,9 @@ fun sharedModule(
                     .stateIn(scope, SharingStarted.Eagerly, null),
             )
         }
-        singleOf(::LocalPlayerAdapter)      // Local player: app side of the Sendspin module
+        single {                            // Local player: app side of the Sendspin module
+            LocalPlayerAdapter(get(), get(), get(), get(), get(), get(), get(), get(), get(), getOrNull())
+        }
         singleOf(::MediaItemFactory)        // Stateless DTO → domain mapper
         singleOf(::PlayerFactory)           // Stateless DTO → domain mapper
         singleOf(::QueueFactory)            // Stateless DTO → domain mapper (depends on MediaItemFactory)
@@ -301,9 +316,9 @@ fun sharedModule(
                 isLocalPlayerPlaying = { mainDataSource.localPlayer.value?.player?.isPlaying == true },
             )
         }
-        factory { DefaultClickActionsViewModel(get()) }
         factory { CarActionsViewModel(get(), get()) }
         factory { CarDspViewModel(get(), get()) }
+        factory { TapSettingsViewModel(get()) }
         factory { AiRadioViewModel(get(), get(), get()) }
         factory { SeriesListViewModel(get(), get(), get()) }
         factory { PartyViewModel(get()) }

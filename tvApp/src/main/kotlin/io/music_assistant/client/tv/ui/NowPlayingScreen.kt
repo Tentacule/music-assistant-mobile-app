@@ -240,9 +240,14 @@ fun NowPlayingScreen(
     var queueOpen by remember { mutableStateOf(false) }
     var queueIndex by remember { mutableIntStateOf(0) }
     val upcoming = remember(playerData?.queueItems, playerData?.queueInfo?.currentIndex) {
-        val items = playerData?.queueItems.orEmpty()
+        // The loaded items right after the current one: the system window keeps them loaded.
+        val items = playerData?.queueItems
         val from = (playerData?.queueInfo?.currentIndex ?: -1) + 1
-        if (from in items.indices) items.subList(from, items.size) else emptyList()
+        items?.loadedIn(from..<items.itemCount)
+            ?.withIndex()
+            ?.takeWhile { (i, entry) -> entry.index == from + i }
+            ?.map { it.value.value }
+            .orEmpty()
     }
     // The upcoming tracks as shown: the server's order, or the local one of a move or a removal
     // until the server's queue update replaces it.

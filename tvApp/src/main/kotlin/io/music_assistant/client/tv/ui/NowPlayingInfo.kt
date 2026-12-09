@@ -40,7 +40,7 @@ fun PlayerData.nowPlayingInfo(): NowPlayingInfo? {
         imageUrl = media?.imageUrl,
         durationSec = media?.duration?.takeIf { it > 0 },
         isPlaying = player.isPlaying,
-        upNext = nextIndex?.let { queueItems?.getOrNull(it) }?.track?.displayName,
+        upNext = nextIndex?.let { queueItems?.get(it) }?.track?.displayName,
         shuffle = queueInfo?.shuffleEnabled == true,
         repeatMode = queueInfo?.repeatMode ?: RepeatMode.OFF,
         isDynamic = queueInfo?.isDynamicPlaylist == true,

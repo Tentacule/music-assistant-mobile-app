@@ -198,7 +198,7 @@ fun TvPlaybackSettingsTab() {
             players = playersData?.playerData.orEmpty(),
             selectedPlayerId = playersData?.selectedPlayer?.playerId,
             onPick = { newPlayer ->
-                val queueNonEmpty = player?.queueItems?.isNotEmpty() == true
+                val queueNonEmpty = player?.queueItems?.isEmpty == false
                 val isNewPlayer = newPlayer.playerId != player?.playerId
                 if (queueNonEmpty && isNewPlayer) {
                     pendingPlayerSwitch = newPlayer

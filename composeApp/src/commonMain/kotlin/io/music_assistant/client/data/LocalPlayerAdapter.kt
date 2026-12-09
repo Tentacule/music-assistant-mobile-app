@@ -11,7 +11,7 @@ import io.music_assistant.client.data.model.client.PlayerMedia
 import io.music_assistant.client.data.model.client.PlayerType
 import io.music_assistant.client.data.model.client.Queue
 import io.music_assistant.client.data.model.client.QueueInfo
-import io.music_assistant.client.data.model.client.QueueTrack
+import io.music_assistant.client.data.model.client.QueueItems
 import io.music_assistant.client.data.model.client.RepeatMode
 import io.music_assistant.client.data.model.client.items.AppMediaItem
 import io.music_assistant.client.data.model.client.items.image
@@ -33,6 +33,7 @@ import io.music_assistant.sendspin.api.PlayerEvent
 import io.music_assistant.sendspin.api.PlayerState
 import io.music_assistant.sendspin.api.SampleRateRange
 import io.music_assistant.sendspin.api.StopCause
+import io.music_assistant.sendspin.api.VolumeControl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -102,6 +103,11 @@ class LocalPlayerAdapter(
     private val endpoints: LocalPlayerEndpoints,
     playerFactory: LocalPlayerFactory,
     deviceAudioSource: DeviceAudioSource,
+    /**
+     * The device output level, offered to the server while the user turns it on. Null on a platform that
+     * cannot set it ([io.music_assistant.client.utils.supportsServerVolume]).
+     */
+    private val volumeControl: VolumeControl? = null,
 ) : CoroutineScope {
     private val log = Logger.withTag("Sendspin.LocalPlayerAdapter")
     private val supervisorJob = SupervisorJob()
@@ -594,25 +600,10 @@ class LocalPlayerAdapter(
         }
     }
 
+    /** The items are not kept here: `MainDataSource` joins the loaded pages of the queue on every read. */
     fun onServerQueueUpdate(queueInfo: QueueInfo) {
         updateData { current ->
-            current?.copy(
-                queue = DataState.Data(
-                    Queue(
-                        info = queueInfo,
-                        items = (current.queue as? DataState.Data)?.data?.items ?: DataState.NoData(),
-                    ),
-                ),
-            )
-        }
-    }
-
-    fun onQueueItemsLoaded(queueInfo: QueueInfo, items: List<QueueTrack>) {
-        updateData { current ->
-            current?.let {
-                val info = (it.queue as? DataState.Data)?.data?.info ?: queueInfo
-                it.copy(queue = DataState.Data(Queue(info = info, items = DataState.Data(items))))
-            }
+            current?.copy(queue = DataState.Data(Queue(info = queueInfo, items = QueueItems.none(queueInfo.itemCount))))
         }
     }
 
@@ -750,6 +741,7 @@ class LocalPlayerAdapter(
             bufferSeconds: Int,
             staticDelayMs: Int,
             minBufferMs: Int = SettingsRepository.MIN_BUFFER_MS_DEFAULT,
+            volume: VolumeControl? = null,
         ): LocalPlayerConfig? {
             if (!enabled || endpoint == null) return null
             return LocalPlayerConfig(
@@ -761,6 +753,7 @@ class LocalPlayerAdapter(
                 bufferSeconds = bufferSeconds,
                 userDelayMs = -staticDelayMs,
                 minBufferMs = minBufferMs,
+                volume = volume,
             )
         }
 

@@ -13,7 +13,6 @@ import io.music_assistant.client.data.model.client.SortField
 import io.music_assistant.client.data.model.client.SortOption
 import io.music_assistant.client.data.model.client.SubItemContext
 import io.music_assistant.client.ui.theme.AccentColor
-import io.music_assistant.client.ui.theme.ThemeSetting
 import io.music_assistant.client.utils.myJson
 import io.music_assistant.sendspin.api.AudioCodec
 import io.music_assistant.sendspin.api.SampleRateRange
@@ -87,18 +86,6 @@ class SettingsRepository(
             ?.takeIf { !secrets.hasKey(key) }
             ?.let { secrets.putBoolean(key, it) }
         settings.remove(key)
-    }
-
-    private val _theme = MutableStateFlow(
-        ThemeSetting.valueOf(
-            settings.getString("theme", ThemeSetting.FollowSystem.name),
-        ),
-    )
-    val theme = _theme.asStateFlow()
-
-    fun switchTheme(theme: ThemeSetting) {
-        settings.putString("theme", theme.name)
-        _theme.update { theme }
     }
 
     private val _accentColor = MutableStateFlow(
@@ -303,37 +290,6 @@ class SettingsRepository(
         val encoded = config.joinToString(",") { "${it.name}:${if (it.enabled) "1" else "0"}" }
         settings.putString("car_tabs_config", encoded)
         _carTabsConfig.update { config }
-    }
-
-    // Default click action keyed by item kind then context. JSON map of
-    // ItemKind.name -> (ClickContext.name -> DefaultClickAction.name). Absent keys
-    // resolve to PLAY_NOW at the call site (= the historic hard-coded behavior), so there's
-    // nothing to migrate.
-    private val _defaultClickActions = MutableStateFlow(loadDefaultClickActions())
-    val defaultClickActions = _defaultClickActions.asStateFlow()
-
-    private fun loadDefaultClickActions(): Map<ItemKind, Map<ClickContext, DefaultClickOption>> {
-        val raw = settings.getStringOrNull("default_click_actions") ?: return emptyMap()
-        return runCatching {
-            myJson.decodeFromString<Map<String, Map<String, String>>>(raw).mapNotNull { (k, perContext) ->
-                val kind = runCatching { ItemKind.valueOf(k) }.getOrNull() ?: return@mapNotNull null
-                kind to perContext.mapNotNull { (c, v) ->
-                    val ctx = runCatching { ClickContext.valueOf(c) }.getOrNull() ?: return@mapNotNull null
-                    val action = runCatching { DefaultClickOption.valueOf(v) }.getOrNull() ?: return@mapNotNull null
-                    ctx to action
-                }.toMap()
-            }.toMap()
-        }.getOrDefault(emptyMap())
-    }
-
-    /** Replaces the per-context table for a single [kind]; other kinds are preserved. */
-    fun setDefaultClickActions(kind: ItemKind, perContext: Map<ClickContext, DefaultClickOption>) {
-        val updated = _defaultClickActions.value.toMutableMap().apply { put(kind, perContext) }
-        val encoded = myJson.encodeToString(
-            updated.entries.associate { (k, m) -> k.name to m.entries.associate { it.key.name to it.value.name } },
-        )
-        settings.putString("default_click_actions", encoded)
-        _defaultClickActions.update { updated }
     }
 
     // Car (Android Auto / CarPlay) per-kind tap action. JSON map ItemKind.name ->
@@ -542,6 +498,7 @@ class SettingsRepository(
                     ?.let { name -> SendspinConnectionAuth.entries.firstOrNull { it.name == name } }
                     ?: SendspinConnectionAuth.MUSIC_ASSISTANT,
             ),
+            serverVolume = settings.getBoolean("sendspin_server_volume", false),
         ),
     )
     val sendspinPlayerSettings = _sendspinPlayerSettings.asStateFlow()
@@ -569,6 +526,7 @@ class SettingsRepository(
         settings.putString("sendspin_codec_preference", value.codecPreference.name)
         settings.putInt("sendspin_bit_depth", value.bitDepth)
         settings.putString("sendspin_sample_rates", value.sampleRates.name)
+        settings.putBoolean("sendspin_server_volume", value.serverVolume)
         with(value.connectionOverride) {
             settings.putBoolean("sendspin_use_custom_connection", enabled)
             settings.putBoolean("sendspin_use_tls", tls)
@@ -819,6 +777,8 @@ class SettingsRepository(
             }
             settings.remove(legacyKey)
         }
+        // A tap follows the user's click actions on the server, so the local tap table is unused.
+        settings.remove("default_click_actions")
     }
 
     private val viewModeFlows = mutableMapOf<MediaType, MutableStateFlow<ViewMode>>()

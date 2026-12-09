@@ -41,7 +41,7 @@ import io.music_assistant.client.tv.R
 import io.music_assistant.client.ui.compose.common.action.PlayerAction
 import io.music_assistant.client.ui.compose.common.action.QueueAction
 import io.music_assistant.client.ui.compose.home.QueueDisplayRow
-import io.music_assistant.client.ui.compose.home.buildDisplayRows
+import io.music_assistant.client.ui.compose.home.systemQueueRows
 import io.music_assistant.client.utils.formatDuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -386,7 +386,7 @@ class SharedMediaSessionManager(
         scope.launch {
             sourcePlayerData()
                 .map { (player, _) ->
-                    player.queueItems.orEmpty().buildDisplayRows(player.queueInfo?.currentItem?.id)
+                    player.systemQueueRows()
                 }
                 .distinctUntilChanged { old, new -> old.map { it.key } == new.map { it.key } }
                 .collect { rows -> updateQueue(rows.toSessionQueue()) }
@@ -507,8 +507,7 @@ class SharedMediaSessionManager(
 
             override fun onSkipToQueueItem(id: Long) {
                 val playerData = currentPlayer() ?: return
-                val row = playerData.queueItems.orEmpty()
-                    .buildDisplayRows(playerData.queueInfo?.currentItem?.id)
+                val row = playerData.systemQueueRows()
                     .find { it.sessionId == id } ?: return
                 when (row) {
                     is QueueDisplayRow.QueueItem -> dataSource.queueAction(

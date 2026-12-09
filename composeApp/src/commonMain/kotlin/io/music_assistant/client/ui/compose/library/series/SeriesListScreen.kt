@@ -37,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.music_assistant.client.data.model.client.AlbumSeriesType
-import io.music_assistant.client.data.model.client.ClickContext
 import io.music_assistant.client.data.model.client.items.MediaCollection
 import io.music_assistant.client.data.play.PlayMode
 import io.music_assistant.client.settings.ViewMode
@@ -48,7 +47,6 @@ import io.music_assistant.client.ui.compose.common.LocalGrantedScopes
 import io.music_assistant.client.ui.compose.common.ToastHost
 import io.music_assistant.client.ui.compose.common.items.ExtraMenuEntry
 import io.music_assistant.client.ui.compose.common.items.MediaCollectionWithMenu
-import io.music_assistant.client.ui.compose.common.items.ProvideClickActions
 import io.music_assistant.client.ui.compose.common.rememberToastState
 import io.music_assistant.client.ui.compose.common.viewmodel.ActionsViewModel
 import io.music_assistant.client.ui.compose.grid.gridItemMinSize
@@ -138,27 +136,25 @@ private fun SeriesGrid(
     actionsViewModel: ActionsViewModel,
 ) {
     val toggleLabel = if (showHidden) Res.string.series_menu_show else Res.string.series_menu_hide
-    ProvideClickActions(ClickContext.LIBRARY) {
-        LazyVerticalGrid(
-            modifier = Modifier.fillMaxSize(),
-            columns = GridCells.Adaptive(minSize = gridItemMinSize()),
-            contentPadding = contentPadding + PaddingValues(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            items(series, key = { it.itemId }) { item ->
-                DpadRememberedFocus(rowKey = "series", itemKey = item.itemId) {
-                    MediaCollectionWithMenu(
-                        item = item,
-                        viewMode = ViewMode.GRID,
-                        onNavigateClick = onNavigateClick,
-                        onPlayOption = onPlayClick,
-                        libraryActions = actionsViewModel,
-                        extraEntry = onToggleHidden?.let { toggle ->
-                            ExtraMenuEntry(toggleLabel) { toggle(item) }
-                        },
-                    )
-                }
+    LazyVerticalGrid(
+        modifier = Modifier.fillMaxSize(),
+        columns = GridCells.Adaptive(minSize = gridItemMinSize()),
+        contentPadding = contentPadding + PaddingValues(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items(series, key = { it.itemId }) { item ->
+            DpadRememberedFocus(rowKey = "series", itemKey = item.itemId) {
+                MediaCollectionWithMenu(
+                    item = item,
+                    viewMode = ViewMode.GRID,
+                    onNavigateClick = onNavigateClick,
+                    onPlayOption = onPlayClick,
+                    libraryActions = actionsViewModel,
+                    extraEntry = onToggleHidden?.let { toggle ->
+                        ExtraMenuEntry(toggleLabel) { toggle(item) }
+                    },
+                )
             }
         }
     }
